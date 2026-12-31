@@ -9,4 +9,6 @@
 
 **Matching happens on the phone.** No picture is sent anywhere, it is free, and it works offline. See [[Recognition]].
 
+**The condition check looks at the back.** Every Pokémon back has the same dark blue border, so white nicks on corners and edges stand out. Scratches do not show well on video, so the app asks about them and never suggests Mint. It is optional and only an estimate: the cutoffs are my judgment and have not been compared with graded cards.
+
 **Card pictures are not in the repo.** They belong to their owners. The app shows them from TCGdex and keeps the ones it has seen on the device.

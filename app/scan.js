@@ -3,17 +3,19 @@ import { el, btn, toast } from './ui.js';
 import * as inv from './inv.js';
 import * as cat from './catalog.js';
 import * as cam from './camera.js';
-import { cardPic, line, n, finder, withVersion, takeOutSheet } from './sheets.js';
+import { grader } from './grader.js';
+import { cardPic, line, n, finder, withVersion, takeOutSheet, COND } from './sheets.js';
 export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = {}) {
   let c = null, cur = null, ver = null, last = '', none = 0, lastCid = '', auto = false, holdOff = false, working = false, count = 0, nextSlot = slot, added = null, blind = 0;
   bid ??= localStorage.getItem('scanbinder') ?? inv.binderList()[0]?.id ?? ''; if (bid && !inv.binder(bid)) bid = '';
   const video = el('video', { muted: true, playsInline: true, autoplay: true }), guide = el('div', { class: 'guide' }, el('i'), el('i'), el('i'), el('i')), tip = el('p', { class: 'tip', role: 'status' }, 'Starting the camera…'), panel = el('div', { class: 'found' }), stage = el('div', { class: 'cam' }, video, guide, tip);
   const modes = el('div', { class: 'seg modes' }), lamp = btn('Light', () => { lamp.classList.toggle('lit'); c.light(lamp.classList.contains('lit')).catch(() => {}); }, { icon: 'light', class: 'glass' }); lamp.hidden = true;
   const where = el('select', { 'aria-label': 'Put cards in', onchange: e => { bid = e.target.value; nextSlot = null; if (mode === 'add') localStorage.setItem('scanbinder', bid); } });
+  const cond = el('select', { 'aria-label': 'Condition for new cards' }, COND.map(q => el('option', { value: q }, q || 'Not set')));
   const fillWhere = () => where.replaceChildren(...inv.binderList().map(b => el('option', { value: b.id, selected: b.id === bid }, b.n)), el('option', { value: '', selected: !bid }, 'Loose cards'));
   const buzz = () => { navigator.vibrate?.(40); guide.classList.remove('hit'); void guide.offsetWidth; guide.classList.add('hit'); };
   const say = s => { if (tip.textContent !== s) tip.textContent = s; };
-  const idle = () => { cur = null; last = ''; panel.replaceChildren(count && added && mode === 'add' && !pick ? el('div', { class: 'row again' }, el('small', { class: 'grow' }, `Added ${added.n}`), btn('Add one more', () => put(added))) : '', el('div', { class: 'row' }, el('p', { class: 'grow' }, count ? `${n(count, 'card')} ${mode === 'out' ? 'taken out' : 'added'} so far.` : mode === 'out' ? 'Show the card you are taking out.' : 'Hold one card inside the frame.'), btn('Type a name', byName))); };
+  const idle = () => { cur = null; last = ''; panel.replaceChildren(count && added && mode === 'add' && !pick ? el('div', { class: 'row again' }, el('small', { class: 'grow' }, `Added ${added.n}`), btn('Check condition', () => { const id = added.id; c?.stop(); c = null; grader(added, q => { inv.edit(id, { q }); toast(`${added?.n || 'Card'}: ${q}`); }, () => { if (!d.dataset.gone) begin(); }); }), btn('Add one more', () => put(added))) : '', el('div', { class: 'row' }, el('p', { class: 'grow' }, count ? `${n(count, 'card')} ${mode === 'out' ? 'taken out' : 'added'} so far.` : mode === 'out' ? 'Show the card you are taking out.' : 'Hold one card inside the frame.'), btn('Type a name', byName))); };
   async function byName() { const x = await finder('Find a card', mode === 'add' ? { hand: async i => { await put(i); } } : {}); if (x) { holdOff = lastCid || true; show(x, [], false); } }
   const setMode = m => { mode = m; auto = false; nextSlot = null; drawModes(); if (cur) { const x = cur; last = ''; show(x.card, x.near, x.twin); } else idle(); };
   const drawModes = () => { modes.hidden = !!pick; modes.replaceChildren(...[['add', 'Add'], ['out', 'Take out'], ['look', 'Look up']].map(([k, l]) => btn(l, () => setMode(k), { on: mode === k }))); };
@@ -21,9 +23,9 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
   async function put(info) {
     if (working) return; working = true;
     try {
-      const x = await withVersion(info);
+      const { id: _, ...x } = await withVersion(info); if (cond.value && !pick) x.q = cond.value;
       if (pick) { pick(x); toast(`${x.n} added to the trade`); }
-      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = x; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because its pocket in ${b.n} is filled or it is not in that set` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
+      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = { ...x, id: m.id }; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because its pocket in ${b.n} is filled or it is not in that set` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
       count++; buzz(); c?.forget(); holdOff = lastCid || true; panel.classList.add('ok'); setTimeout(() => panel.classList.remove('ok'), 500); idle();
     } catch { toast("That didn't save. The device may be out of space."); } finally { working = false; }
   }
@@ -48,11 +50,11 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
     if (auto && m.steady && mode === 'add') { if (m.twin) return say('Pick which printing it is'); put({ ...cat.info(m.card), v: ver }); }
   }
   const fast = el('label', { class: 'chk' }, el('input', { type: 'checkbox', onchange: e => auto = e.target.checked }), 'Add on its own');
-  const d = el('dialog', { class: 'scan' }, stage, el('header', {}, btn('Close scanner', () => d.close(), { icon: 'close', class: 'glass' }), title ? el('b', { class: 'grow ttl' }, title) : modes, lamp), el('div', { class: 'under' }, el('div', { class: 'row dest' }, el('span', {}, 'Put in'), where, fast), panel));
-  const dest = d.querySelector('.dest'), sync = () => { dest.hidden = mode !== 'add' || !!pick; }; const mo = new MutationObserver(sync); mo.observe(modes, { childList: true });
+  const d = el('dialog', { class: 'scan' }, stage, el('header', {}, btn('Close scanner', () => d.close(), { icon: 'close', class: 'glass' }), title ? el('b', { class: 'grow ttl' }, title) : modes, lamp), el('div', { class: 'under' }, el('div', { class: 'row dest' }, el('span', {}, 'Put in'), where, fast), el('div', { class: 'row dest' }, el('span', {}, 'Condition'), cond), panel));
+  const sync = () => { for (const x of d.querySelectorAll('.dest')) x.hidden = mode !== 'add' || !!pick; }; const mo = new MutationObserver(sync); mo.observe(modes, { childList: true });
   d.addEventListener('close', () => { mo.disconnect(); c?.stop(); d.dataset.gone = 1; d.remove(); done?.(count); });
   document.body.append(d); d.showModal(); fillWhere(); drawModes(); sync(); idle();
-  cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; lamp.hidden = !x.canLight; say('Fit one card inside the frame'); }).catch(e => {
+  const begin = () => cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; lamp.hidden = !x.canLight; say('Fit one card inside the frame'); }).catch(e => {
     say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then open the scanner again.' : e.name === 'NotFoundError' ? 'No camera found on this device. You can still type a name.' : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it, then open the scanner again.' : "The scanner couldn't start. Check your internet, then try again."); });
-  return d;
+  begin(); return d;
 }

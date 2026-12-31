@@ -1,4 +1,8 @@
 # Log
+## December 31, 2026, condition check
+- Added an optional condition check: show the back of the card, answer one question about the surface, get a suggested condition. Also a condition for a whole stack in the scanner, and professional grades.
+- Tested on a drawn back and one real card back picture with pretend wear. Still to do: try it on real worn cards and adjust the cutoffs in `app/grade.js`.
+
 ## December 31, 2026, first try with real cards
 - Scanning stopped after three cards. Found two causes: Undo left the scanner ignoring that card, and nothing restarted the camera when the phone interrupted it. Both fixed, and the scanner now also recovers if matching gets stuck.
 - The message after adding a card covered the Add button, with Undo right on top of it. Messages in the scanner now show at the top.

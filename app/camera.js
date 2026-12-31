@@ -10,10 +10,10 @@ export const boot = () => starting ||= (async () => {
 })().catch(e => { starting = null; throw e; });
 export const learn = async urls => { await boot(); return new Promise(ok => { waitLearn = ok; worker.postMessage({ learn: urls }); }); };
 
-export async function start(video, stage, guide, onMatch, onState = () => {}) {
+export async function start(video, stage, guide, onMatch, onState = () => {}, view = null) { // view: { w, h, frame } gets the picture itself, for the condition check
   await boot();
   let stream = null, dead = false, busy = false, recent = [], raf = 0, asked = 0, moved = 0, clock = -1, opening = false, tries = 0, rest = 0;
-  const c = document.createElement('canvas'); c.width = 168; c.height = 224; const x = c.getContext('2d', { willReadFrequently: true });
+  const c = document.createElement('canvas'); c.width = view?.w || 168; c.height = view?.h || 224; const x = c.getContext('2d', { willReadFrequently: true });
   const open = async () => {
     stream?.getTracks().forEach(t => t.stop()); stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } } });
     if (dead) return stream.getTracks().forEach(t => t.stop());
@@ -46,10 +46,11 @@ export async function start(video, stage, guide, onMatch, onState = () => {}) {
   };
   const tick = () => {
     if (dead) return; raf = requestAnimationFrame(tick); watch();
-    if (busy || opening || !video.videoWidth || document.hidden) return;
+    if (busy || opening || !video.videoWidth || document.hidden || view && performance.now() - asked < 160) return;
     const v = video.getBoundingClientRect(), g = guide.getBoundingClientRect(), k = Math.max(v.width / video.videoWidth, v.height / video.videoHeight);
     const w = g.width * 1.4 / k, h = w * 4 / 3, cx = (g.left + g.width / 2 - v.left - v.width / 2) / k + video.videoWidth / 2, cy = (g.top + g.height / 2 - v.top - v.height / 2) / k + video.videoHeight / 2;
-    x.fillStyle = '#777'; x.fillRect(0, 0, 168, 224); x.imageSmoothingQuality = 'high'; x.drawImage(video, cx - w / 2, cy - h / 2, w, h, 0, 0, 168, 224);
+    x.fillStyle = '#777'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(video, cx - w / 2, cy - h / 2, w, h, 0, 0, c.width, c.height);
+    if (view) { asked = performance.now(); return view.frame(x.getImageData(0, 0, c.width, c.height)); }
     const f = x.getImageData(0, 0, 168, 224); busy = true; asked = performance.now(); worker.postMessage({ frame: { data: f.data, width: 168, height: 224 } }, [f.data.buffer]);
   };
   const wake = () => { if (document.hidden) return; tries = 0; clock = -1; moved = performance.now(); };
