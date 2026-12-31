@@ -1,7 +1,7 @@
 // Draws binder covers. A cover is a colored pattern with things on top: strokes, words,
 // stickers, photos and card art. Everything is stored as a list, on a 600 x 840 board.
 import { photo } from './inv.js';
-import { byId } from './catalog.js';
+import { imgOf, src as picture } from './catalog.js';
 export const CW = 600, CH = 840;
 const poly = (x, pts) => { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); };
 const star = (x, n, r, q, cx = 0, cy = 0) => poly(x, [...Array(n * 2)].map((_, i) => { const a = i * Math.PI / n - Math.PI / 2, k = i % 2 ? q : r; return [cx + Math.cos(a) * k, cy + Math.sin(a) * k]; }));
@@ -40,7 +40,7 @@ export const PENS = { pen: 'Pen', marker: 'Marker', neon: 'Neon', glitter: 'Glit
 const imgs = new Map();
 export function image(it) {
   const k = it.ph || it.cid; if (!imgs.has(k)) imgs.set(k, (async () => {
-    const src = it.ph ? await photo(it.ph) : (byId.get(it.cid)?.img || it.img) + '/high.webp'; if (!src) throw 0;
+    const src = it.ph ? await photo(it.ph) : imgOf(it) && picture(imgOf(it), true); if (!src) throw 0;
     const i = new Image(); if (!it.ph) i.crossOrigin = 'anonymous'; i.src = src; await i.decode(); return i;
   })().catch(() => { imgs.delete(k); return null; })); return imgs.get(k);
 }

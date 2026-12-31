@@ -12,8 +12,9 @@ export const COND = ['', 'Mint', 'Near mint', 'Lightly played', 'Played', 'Damag
 export function cardPic(c, big) {
   const d = el('div', { class: 'card' + (/holo/i.test(c.v || '') ? ' holo' : '') });
   const blank = () => el('div', { class: 'nopic' }, el('b', {}, c.n), el('small', {}, [c.sn, c.no && '#' + c.no].filter(Boolean).join(' ')));
-  const put = src => { const i = el('img', { alt: `${c.n}${c.sn ? ', ' + c.sn : ''}`, draggable: false, decoding: 'async' }); if (!c.ph) { i.crossOrigin = 'anonymous'; i.loading = big ? 'eager' : 'lazy'; } i.onerror = () => { if (big && !i.dataset.low && !c.ph) { i.dataset.low = 1; i.src = c.img + '/low.webp'; } else i.replaceWith(blank()); }; i.src = src; d.prepend(i); };
-  if (c.ph) inv.photo(c.ph).then(s => s ? put(s) : d.prepend(blank())); else if (c.img) put(c.img + (big ? '/high.webp' : '/low.webp')); else d.prepend(blank());
+  const img = c.ph ? '' : cat.imgOf(c);
+  const put = src => { const i = el('img', { alt: `${c.n}${c.sn ? ', ' + c.sn : ''}`, draggable: false, decoding: 'async' }); if (!c.ph) { i.crossOrigin = 'anonymous'; i.loading = big ? 'eager' : 'lazy'; } i.onerror = () => { if (big && !i.dataset.low && !c.ph) { i.dataset.low = 1; i.src = cat.src(img); } else i.replaceWith(blank()); }; i.src = src; d.prepend(i); };
+  if (c.ph) inv.photo(c.ph).then(s => s ? put(s) : d.prepend(blank())); else if (img) put(cat.src(img, big)); else d.prepend(blank());
   return d;
 }
 export const line = c => [c.sn, c.no && '#' + c.no].filter(Boolean).join(' · ');
@@ -30,7 +31,7 @@ export function takeOutSheet(ids, then) {
 export function cardSheet(id, { move, scan } = {}) {
   let c = inv.cards.get(id); if (!c) return; const pic = cardPic(c, true), price = el('b', { class: 'price' }), facts = el('p', { class: 'hint' });
   pic.classList.add('big'); pic.onpointermove = e => { const r = pic.getBoundingClientRect(); pic.style.setProperty('--mx', (e.clientX - r.left) / r.width); pic.style.setProperty('--my', (e.clientY - r.top) / r.height); };
-  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}${c.gr && c.val == null ? ' ungraded' : ''}`; facts.textContent = [c.gr && `${c.gr.by} ${c.gr.g}`, cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
+  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}${c.gr && c.val == null ? ' ungraded' : ''}`; facts.textContent = [c.gr && `${c.gr.by} ${c.gr.g}`, !c.gr && c.est && `Estimated PSA ${c.est}`, cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
   const v = el('select', { 'aria-label': 'Version', onchange: async e => { await inv.edit(id, { v: e.target.value }); c = inv.cards.get(id); val(); } }), vers = l => v.replaceChildren(...[...new Set([...l, c.v].filter(Boolean))].map(x => el('option', { selected: x === c.v }, x))); vers(cat.VERSIONS);
   if (c.cid) cat.details(c.cid).then(d => { if (d) { if (d.v.length) vers(d.v); val(); } });
   const q = el('select', { 'aria-label': 'Condition', onchange: e => inv.edit(id, { q: e.target.value }) }, COND.map(x => el('option', { value: x, selected: x === (c.q || '') }, x || 'Not set')));
@@ -38,13 +39,13 @@ export function cardSheet(id, { move, scan } = {}) {
   const own = el('input', { type: 'number', inputMode: 'decimal', min: 0, step: '0.01', value: c.val ?? '', placeholder: 'Automatic', 'aria-label': 'Your own value in dollars', onchange: async e => { await inv.edit(id, { val: e.target.value === '' ? null : +e.target.value }); c = inv.cards.get(id); val(); } });
   // A slab from a grading company.
   const slab = () => { const by = byS.value, g = by ? gS.value : ''; gS.hidden = !by; inv.edit(id, { gr: by ? { by, g } : null }).then(() => { c = inv.cards.get(id); val(); }); }, byS = el('select', { 'aria-label': 'Graded by', onchange: slab }, ['', 'PSA', 'BGS', 'CGC', 'SGC', 'TAG', 'Other'].map(x => el('option', { value: x, selected: x === (c.gr?.by || '') }, x || 'Not graded'))), gS = el('select', { 'aria-label': 'Grade', hidden: !c.gr, onchange: slab }, [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1].map(x => el('option', { value: String(x), selected: String(x) === c.gr?.g }, String(x))));
-  const check = c.cid && btn('Check with the camera', () => { d.close(); grader(c, async v => { await inv.edit(id, { q: v }); toast(`${c.n}: ${v}`); cardSheet(id, { move }); }); }, { icon: 'scan', text: true });
+  const check = c.cid && btn('Estimate the PSA grade', () => { d.close(); grader(c, async (v, est) => { await inv.edit(id, { q: v, est }); toast(`${c.n}: about PSA ${est}`); cardSheet(id, { move }); }); }, { icon: 'scan', text: true });
   const out = c.st === 'out';
   const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : inv.where(c)),
     !out && el('div', { class: 'form2' }, c.cid && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), check, el('label', {}, 'Professional grade', byS, gS), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
     el('footer', {}, out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
-      !c.img && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
-      btn('Add another', async () => { const { id: i, at, u, st, s, b, from, note: nn, q: qq, gr, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
+      !cat.imgOf(c) && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
+      btn('Add another', async () => { const { id: i, at, u, st, s, b, from, note: nn, q: qq, gr, est, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
       move && btn('Move', () => { d.close(); move(id); }), btn('Take out', () => { d.close(); takeOutSheet([id]); }, { class: 'primary' })])); return d;
 }
 

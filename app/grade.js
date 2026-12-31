@@ -38,7 +38,11 @@ export function combine(looks) {
     cor = looks[0].cor.map((_, i) => { const l = looks.map(k => k.cor[i]); return l.filter(v => v == null).length >= l.length * .7 ? 1 : mid(l); }), seen = edges.filter(v => v != null);
   return { edge: seen.filter(v => v >= .5).length / Math.max(1, seen.length), corners: cor.filter(v => v != null && v >= .2).length, worst: Math.max(0, ...cor.filter(v => v != null)), hidden: 1 - seen.length / edges.length };
 }
-export const LEVELS = ['Near mint', 'Lightly played', 'Played', 'Damaged'];
-export const SURFACE = { 'Looks clean': 0, 'Light scratches': 1, 'Heavy scratches or stains': 2, 'Crease, bend or tear': 3 };
-// The camera can never call a card Mint: faint surface marks do not show on video.
-export function condition(w, surface) { const back = w.edge > .3 || w.worst > .85 && (w.edge > .15 || w.corners > 2) ? 2 : w.edge > .04 || w.corners > 1 || w.worst > .5 ? 1 : 0; return LEVELS[Math.max(back, SURFACE[surface] ?? 0)]; }
+export const SURFACE = { 'Looks clean': 10, 'Light scratches': 7, 'Heavy scratches or stains': 4, 'Dent': 5, 'Crease, bend or tear': 3 };
+// A guess at the PSA number. Nothing on video can prove a 10: that also needs perfect front centering and surface.
+export function psa(w, surface = 'Looks clean') {
+  const e = w.edge, k = w.corners, z = w.worst;
+  const back = e > .5 ? 2 : e > .3 || z > .85 && (e > .15 || k > 2) ? 3 : e > .2 || k > 2 && z > .5 ? 4 : e > .12 || k > 2 || z > .7 ? 5 : e > .07 || z > .5 ? 6 : e > .035 || k > 1 ? 7 : e > .012 || k || z > .08 ? 8 : 9;
+  const top = SURFACE[surface] ?? 10, g = Math.min(back, top); return { g, low: Math.max(1, g - 1), high: g === 9 ? 10 : g + 1 };
+}
+export const condition = g => g >= 8 ? 'Near mint' : g >= 6 ? 'Lightly played' : g >= 3 ? 'Played' : 'Damaged';

@@ -3,8 +3,9 @@
 - Live camera. Nothing is photographed or saved
 - Add, take out, or just look a card up. It says if you already have it and where it is
 - "Add on its own" for going through a stack hands-free
+- Offers the likeliest cards when it is not sure, and can be taught cards it does not know
 - Shows other cards with the same picture, so the right printing can be chosen
-- Set one condition for a whole stack, or check a card's condition with the camera
+- Set one condition for a whole stack, or estimate a PSA grade with the camera
 - Find any card by name, set or number. Works offline
 - Add sports cards, other games or anything else by hand, with a photo
 
@@ -25,7 +26,7 @@
 - Taken out list and full history, with undo
 
 **The rest**
-- Condition: pick it, or show the back of the card and get a suggestion. Professional grades (PSA, BGS, CGC and others) can be saved too
+- Condition: pick it, or show the back of the card and get an estimated PSA number. Professional grades (PSA, BGS, CGC and others) can be saved too
 - Prices from TCGplayer through TCGdex, or your own value
 - Sync through each person's own Google Drive
 - Backup file and spreadsheet list

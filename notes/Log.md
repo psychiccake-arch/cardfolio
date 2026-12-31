@@ -1,4 +1,11 @@
 # Log
+## December 31, 2026, scanner rebuilt after trying real cards
+- A real photo (Metagross, 30th Classic Collection, in a sleeve with glare) failed for two reasons: no database picture for that set, and practice views that were kinder than real life.
+- Added pictures for 875 more cards from a second source, including 27 of the 30 Classic Collection cards. 781 still have none, mostly trainer kits, MEP promos and some McDonald's cards.
+- Retrained on sleeves, foil, colored light, motion blur and cards held too far away. See [[Recognition]].
+- When unsure, the scanner now shows "Is it one of these?". Cards it does not know can be taught.
+- The condition check now gives an estimated PSA number.
+
 ## December 31, 2026, binder totals, doubles and organizing
 - Total value on the shelf and at the top of each binder.
 - Doubles share one pocket. Binders that already had doubles in separate pockets offer once to put them together.

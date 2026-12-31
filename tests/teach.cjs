@@ -1,0 +1,17 @@
+// Cards the scanner is unsure of, does not know, or that come from the other picture sites.
+const { run, ok, binder } = require('./lib.cjs');
+run('teach', async s => {
+  const unsure = async () => {
+    const p = await s.device(); await binder(p, 'S'); await p.addInitScript(() => { const A = Worker.prototype.addEventListener; Worker.prototype.addEventListener = function (t, f) { return A.call(this, t, e => { if (window.dim && e.data.top && !e.data.dimmed) { e.data.dimmed = 1; for (const q of e.data.top) q[1] *= window.dim; } f(e); }); }; window.dim = .55; }); await p.reload(); await p.waitForSelector('body[data-ready]');
+    await p.click('.scanbtn'); await p.evaluate(() => window.hold('https://assets.tcgdex.net/en/base/base1/4/low.webp')); await p.waitForSelector('.guesses'); ok(/^Charizard/.test(await p.textContent('.guesses .tile')), 'when unsure it offers the likeliest cards', await p.textContent('.guesses')); if (process.argv[2]) { await p.waitForTimeout(500); await p.screenshot({ path: process.argv[2] + '/n4.png' }); }
+    await p.click('.guesses .tile'); await p.click('.found .add'); await p.waitForSelector('text=Teach the scanner'); ok(true, 'tapping one adds it, and it can be taught');
+  };
+  const unknown = async () => {
+    const p = await s.device(); await binder(p, 'S'); const x = await p.evaluate(async () => { const c = await import('./catalog.js'); await c.ready(); const k = c.list.find(k => !k.img && k.set.id === 'mep'); return [k.cid, k.n]; });
+    const url = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 252; c.height = 352; const x = c.getContext('2d'); x.fillStyle = '#d8b13a'; x.fillRect(0, 0, 252, 352); for (let i = 0; i < 40; i++) { x.fillStyle = `hsl(${i * 47} 70% ${30 + i % 5 * 10}%)`; x.beginPath(); x.arc(i * 71 % 230 + 10, i * 113 % 320 + 15, 12 + i % 4 * 9, 0, 7); x.fill(); } return c.toDataURL(); });
+    await p.click('.scanbtn'); await p.evaluate(u => window.hold(u), url); await p.waitForTimeout(1200); await p.click('text=/ype a name/ >> nth=0'); await p.fill('[aria-label="Search cards"]', x[1] + ' mep ' + x[0].split('-').pop()); await p.click('.pick .tile'); await p.click('.found .add'); await p.click('text=Teach the scanner'); await p.click('.found button.primary'); await p.waitForSelector('.toast >> text=The scanner knows');
+    const works = async () => { await p.evaluate(() => window.hold(null)); await p.waitForTimeout(1200); await p.evaluate(u => window.hold(u), url); await p.waitForFunction(n => document.querySelector('.found .nm')?.textContent === n, x[1]); }; await works(); ok(true, 'a card with no picture anywhere can be taught'); await p.reload(); await p.waitForSelector('body[data-ready]'); await p.click('.scanbtn'); await works(); ok(true, 'and is still known after a restart');
+  };
+  const small = async () => { const p = await s.device(); await binder(p, 'S'); await p.evaluate(() => { window.camFit = { x: 470, y: 700, w: 400 }; }); await p.click('.scanbtn'); await p.evaluate(() => window.hold('https://images.scrydex.com/pokemon/me55c-11/small')); await p.waitForFunction(() => document.querySelector('.found .nm')?.textContent === 'Metagross'); ok(/30th Classic/.test(await p.textContent('.found')), 'a small Metagross in the frame is recognized'); ok(await p.evaluate(async () => { const i = document.querySelector('.found .card img'); await i.decode(); return i.naturalWidth > 50; }), 'and has its picture'); };
+  await Promise.all([unsure(), unknown(), small()]);
+});

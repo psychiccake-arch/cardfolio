@@ -5,7 +5,7 @@ Trading card collection web app (PWA) for a family, mostly Pokémon cards. Live 
 - `app/`: the whole site. Plain ES modules, no build step. `Code.gs.txt` is the Google Apps Script that runs in each owner's account.
 - `app/data/`: card list and fingerprints, made by `tools/`. Never edit by hand.
 - `tests/`: browser tests with a fake camera, fake Drive and fake price data.
-- `tools/`: `fetch.py` downloads card pictures to a work folder, `build_index.py` makes `app/data` from them.
+- `tools/`: `fetch.py` downloads card pictures to a work folder, `fetch_more.py` fills gaps from a second source, `build_index.py` makes `app/data` from them.
 - `notes/`: Obsidian vault with the project notes.
 
 ## After every change
@@ -24,5 +24,5 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - Use `seater()` to pick pockets for cards going into a binder.
 - Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
 - Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.
-- Changing `features()` in `match.js` means rebuilding `app/data`, and sets learned on devices (`learned` in kv) stop matching. Clear them if you do.
+- Changing `features()` in `match.js` means rebuilding `app/data`. Whenever the projection is rebuilt, raise `v` in `build_index.py`: devices then relearn new sets. Cards people taught (`mine` in kv) keep the 528 numbers and survive a new projection, but not a change to `features()`.
 - Changing `Code.gs.txt` means every owner must paste and redeploy it by hand, so avoid it.

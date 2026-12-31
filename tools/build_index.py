@@ -7,7 +7,10 @@ import numpy as np
 from playwright.sync_api import sync_playwright
 WORK, STEP = sys.argv[1], (sys.argv[2:] or ['all'])[0]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = ROOT + '/app/data'; NF, ND = 528, 128
+EXTRA = json.load(open(WORK + '/extra.json')) if os.path.exists(WORK + '/extra.json') else {}  # pictures from fetch_more.py
 fname = lambda i: i.replace('%', '_').replace('?', '_').replace('!', '_x') + '.webp'
+
+short = lambda u: 'x/' + u.split('/pokemon/')[1].removesuffix('/small') if 'scrydex' in u else 'p/' + u.split('.io/')[1].removesuffix('.png')
 
 class H(http.server.SimpleHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
@@ -25,7 +28,7 @@ def cards():
         if s['id'] == 'tcgp': continue  # Pokemon TCG Pocket cards only exist on a phone
         for t in s['sets']:
             sets.append([t['id'], t['name'], s['id'], s['name'], t['cardCount']['official'], t['cardCount']['total']])
-            for c in briefs.get(t['id'], []): rows.append((c['id'], len(sets) - 1, c['localId'], c['name'], bool(c.get('image')) and os.path.exists(f"{WORK}/img/{fname(c['id'])}")))
+            for c in briefs.get(t['id'], []): rows.append((c['id'], len(sets) - 1, c['localId'], c['name'], bool(c.get('image') or c['id'] in EXTRA) and os.path.exists(f"{WORK}/img/{fname(c['id'])}")))
     return sets, rows
 
 def run(jobs, mode, k=0, seed=1, hard=.5, extra=None, workers=max(2, min(8, (os.cpu_count() or 4) - 2))):
@@ -57,14 +60,14 @@ if __name__ == '__main__':
         P = np.concatenate([mean, W.ravel()]).astype(np.float32); Z = Xc @ W.T; Z /= np.linalg.norm(Z, axis=1, keepdims=True)
         codes = np.clip(np.round(Z * 300), -127, 127).astype(np.int8)
         os.makedirs(OUT, exist_ok=True); P.tofile(OUT + '/proj.bin'); codes.tofile(OUT + '/codes.bin')
-        # Cards by set: [number, name, has a picture]. codes.bin has one row per card with a picture, in this order.
+        # Cards by set: [number, name, 1 if TCGdex has a picture, 0 if nobody has, or a code for the other two picture sites, see catalog.js]. codes.bin has one row per card with a picture, in this order.
         lists = [[] for _ in sets]
-        for r in rows: lists[r[1]].append([r[2], r[3], int(r[4])])
-        json.dump({'v': 1, 'sets': [s + [l] for s, l in zip(sets, lists)]}, open(OUT + '/cards.json', 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+        for r in rows: lists[r[1]].append([r[2], r[3], short(EXTRA[r[0]]) if r[4] and r[0] in EXTRA else int(r[4])])
+        json.dump({'v': 2, 'sets': [s + [l] for s, l in zip(sets, lists)]}, open(OUT + '/cards.json', 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
         print({f: os.path.getsize(OUT + '/' + f) for f in os.listdir(OUT)}, flush=True)
     if STEP in ('eval', 'train', 'feats', 'all'):
         ex = [base64.b64encode(open(OUT + f, 'rb').read()).decode() for f in ('/proj.bin', '/codes.bin')]
-        for hard in (.4, 1):
+        for hard in (.4, 1, 2):
             r = [x for q in run([job(int(i)) for i in test[:500]], 'eval', hard=hard, extra=ex, seed=99) for x in q if not x.get('bad')]
             s1 = [x['top'][0][1] for x in r]; name = lambda i: pic[i][3]
             hit = [x['top'][0][0] == x['n'] for x in r]; nm = [name(x['top'][0][0]) == name(x['n']) for x in r]; t6 = [any(a[0] == x['n'] for a in x['top'][:6]) for x in r]

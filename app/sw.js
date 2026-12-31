@@ -1,5 +1,5 @@
 // Bump VERSION whenever any app file changes, and DATA whenever app/data changes, so devices pick up the update.
-const VERSION = 'cardfolio-5', DATA = 'cfdata-1', PICS = 'cfpics';
+const VERSION = 'cardfolio-6', DATA = 'cfdata-2', PICS = 'cfpics';
 const FILES = ['./', 'style.css', 'main.js', 'ui.js', 'store.js', 'inv.js', 'merge.js', 'sync.js', 'catalog.js', 'match.js', 'scanworker.js', 'camera.js', 'grade.js', 'grader.js', 'covers.js', 'studio.js', 'book.js', 'sheets.js', 'scan.js', 'Code.gs.txt', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png', ...['nunito-400', 'nunito-700', 'caveat-500', 'patrick-hand-400', 'lora-400', 'pacifico-400'].map(f => `fonts/${f}.woff2`)];
 const BIG = ['data/cards.json', 'data/proj.bin', 'data/codes.bin'];
 const fresh = l => l.map(f => new Request(f, { cache: 'reload' }));
@@ -10,5 +10,5 @@ self.addEventListener('fetch', e => {
   const u = e.request.url; if (e.request.method !== 'GET') return;
   if (u.startsWith(self.registration.scope)) return e.respondWith((async () => await (await caches.open(VERSION)).match(e.request, { ignoreSearch: true }) || await (await caches.open(DATA)).match(e.request, { ignoreSearch: true }) || fetch(e.request))());
   // Card pictures are kept once seen, so binders still show offline.
-  if (u.startsWith('https://assets.tcgdex.net/') && u.endsWith('/low.webp')) e.respondWith((async () => { const c = await caches.open(PICS), h = await c.match(u); if (h) return h; const r = await fetch(e.request); if (r.ok) c.put(u, r.clone()).catch(() => {}); return r; })());
+  if (/^https:\/\/(assets\.tcgdex\.net\/.*\/low\.webp|images\.pokemontcg\.io\/(?!.*_hires).*\.png|images\.scrydex\.com\/.*\/small)$/.test(u)) e.respondWith((async () => { const c = await caches.open(PICS), h = await c.match(u); if (h) return h; const r = await fetch(e.request); if (r.ok) c.put(u, r.clone()).catch(() => {}); return r; })());
 });

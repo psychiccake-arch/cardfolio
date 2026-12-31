@@ -1,5 +1,5 @@
 import * as M from '/app/match.js';
-import { scene, rng, GUIDE } from '/tools/scene.js';
+import { scene, rough, rng, GUIDE } from '/tools/scene.js';
 let P, codes;
 const load = async u => { const b = await createImageBitmap(await (await fetch(u)).blob()), c = new OffscreenCanvas(b.width, b.height), x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(b, 0, 0); return x.getImageData(0, 0, b.width, b.height); };
 const clean = i => M.features(M.patch(i, i.width / 2, i.height / 2, i.width));
@@ -12,9 +12,9 @@ onmessage = async ({ data: q }) => {
     for (const [n, u] of q.jobs) {
       let i; try { i = await load(u); } catch { out.push(q.mode === 'eval' ? { n, bad: 1 } : new Float32Array(M.NF * (1 + (q.k || 0)))); continue; }
       const r = rng(n * 7919 + q.seed);
-      if (q.mode === 'eval') { const t = performance.now(), sc = scene(i, r, 1, q.hard), f = M.find(sc, GUIDE, P, codes); out.push({ n, top: f.top, ms: performance.now() - t, junk: junk(i, r) }); continue; }
+      if (q.mode === 'eval') { const t = performance.now(), sc = q.hard > 1 ? rough(i, r) : scene(i, r, 1, q.hard), f = [false, true].map(o => M.find(sc, GUIDE, P, codes, null, o)).sort((a, b) => b.s - a.s)[0]; out.push({ n, top: f.top, ms: performance.now() - t, junk: junk(i, r) }); continue; }
       const f = new Float32Array(M.NF * (1 + (q.k || 0))); f.set(clean(i));
-      for (let k = 0; k < (q.k || 0); k++) { const G = GUIDE, s = scene(i, r, .22, r()); f.set(M.features(M.patch(s, G.cx, G.cy, G.w)), M.NF * (k + 1)); }
+      for (let k = 0; k < (q.k || 0); k++) { const G = GUIDE, s = k ? rough(i, r, .3) : scene(i, r, .25, r()); f.set(M.features(M.patch(s, G.cx, G.cy, G.w)), M.NF * (k + 1)); }
       out.push(f);
     }
     postMessage(q.mode === 'eval' ? { id: q.id, out } : { id: q.id, buf: await new Blob(out).arrayBuffer() });

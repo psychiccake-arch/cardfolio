@@ -61,15 +61,16 @@ export function nearest(v, codes, k = 12, rows = null, dims = ND) {
 }
 
 // Finds the card near where the guide is. First a rough look at nearby positions and sizes, then
-// the best two in full, then small nudges checked only against the likeliest cards.
-// hint is where the card was in the last frame.
-export function find(src, guide, P, codes, hint) {
+// the best six in full, then small nudges checked only against the likeliest cards.
+// hint is where the card was in the last frame. odd frames look at the positions in between, so two
+// frames together cover the frame closely without either being slow.
+export function find(src, guide, P, codes, hint, odd = false) {
   const p = new Float32Array(PW * PH * 3), f = new Float32Array(NF), v = new Float32Array(ND), { cx, cy, w } = guide;
   const see = q => project(features(patch(src, q.cx, q.cy, q.w, q.a, p), f), P, v), full = q => { const t = nearest(see(q), codes, 150); return { ...q, s: t[0][1], t }; };
   let best = hint ? full(hint) : { s: -9 };
   if (best.s < .72) {
-    const l = []; for (const z of [1, .92, .84, 1.07]) for (const x of [0, -.055, .055]) for (const y of [0, -.055, .055]) { const q = { cx: cx + x * w, cy: cy + y * w, w: w * z, a: 0 }; q.s = nearest(see(q), codes, 1, null, 48)[0][1]; l.push(q); }
-    for (const q of l.sort((a, b) => b.s - a.s).slice(0, 2)) { const g = full(q); if (g.s > best.s) best = g; }
+    const l = []; for (const z of odd ? [1.01, .91, .81, .72, .64] : [1.06, .96, .86, .77, .68, .6]) for (const x of odd ? [-.08, -.027, .027, .08] : [0, -.055, .055]) for (const y of odd ? [-.08, -.027, .027, .08] : [0, -.055, .055]) { const q = { cx: cx + x * w, cy: cy + y * w, w: w * z, a: 0 }; q.s = nearest(see(q), codes, 1, null, 48)[0][1]; l.push(q); }
+    for (const q of l.sort((a, b) => b.s - a.s).slice(0, 6)) { const g = full(q); if (g.s > best.s) best = g; }
   }
   const rows = best.t.map(t => t[0]);
   for (const step of [.028, .014]) { const b = best; for (const [x, y, z, a] of [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1]]) { const q = { cx: b.cx + x * step * w, cy: b.cy + y * step * w, w: b.w * (1 + z * step * 1.3), a: b.a + a * step * 1.6 }; q.s = nearest(see(q), codes, 1, rows)[0][1]; if (q.s > best.s) best = q; } }

@@ -1,14 +1,17 @@
 // Runs the matching away from the screen, so the camera view stays smooth.
 import * as M from './match.js';
-let P, codes, hint;
+let P, codes, hint, odd = true;
 const GUIDE = { cx: 84, cy: 112, w: 120 };
 onmessage = async ({ data: q }) => {
   if (q.init) { P = new Float32Array(q.P); codes = new Int8Array(q.codes); return; }
   if (q.frame) {
     // Always answers, even after an error: the camera waits for a reply before sending the next frame.
-    let top = []; try { const f = M.find(q.frame, GUIDE, P, codes, hint); hint = f.s > .8 ? f : null; top = f.top; } catch { hint = null; }
+    let top = []; try { const f = M.find(q.frame, GUIDE, P, codes, hint, odd = !odd); hint = f.s > .6 ? f : null; top = f.top; } catch { hint = null; }
     postMessage({ top }); return;
   }
+  if (q.more) { const t = new Int8Array(codes.length + q.more.length); t.set(codes); t.set(q.more, codes.length); codes = t; return; }
+  // Teaching: the card is lined up with the frame, so read it right there.
+  if (q.teach) return postMessage({ look: M.features(M.patch(q.teach, GUIDE.cx, GUIDE.cy, GUIDE.w)) });
   if (q.learn) {
     const ok = [], out = [], one = async (u, i) => {
       try {
