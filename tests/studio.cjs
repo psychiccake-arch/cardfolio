@@ -1,0 +1,15 @@
+const { run, ok, binder } = require('./lib.cjs');
+run('studio', async s => {
+  const p = await s.device(); await binder(p, 'Art'); await p.click('[aria-label="Customize Art"]'); await p.click('text=Design the cover'); await p.waitForSelector('.board');
+  const drag = async (a, b) => { const r = await p.locator('.board').boundingBox(), P = ([x, y]) => [r.x + x * r.width, r.y + y * r.height]; await p.mouse.move(...P(a)); await p.mouse.down(); await p.mouse.move(...P([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + .02]), { steps: 6 }); await p.mouse.move(...P(b), { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(150); };
+  const px = (x, y) => p.evaluate(([x, y]) => [...document.querySelector('.board canvas').getContext('2d').getImageData(x * 600, y * 840, 1, 1).data].slice(0, 3), [x, y]);
+  await p.click('.toolrow >> text=Draw'); await p.click('[aria-label="Color #15181f"]'); const w = await px(.5, .82); await drag([.2, .8], [.8, .8]); const d = await px(.5, .82); ok(d.join() !== w.join() && d[0] < 60, 'drawing shows on the cover', [w, d]);
+  for (const k of ['Marker', 'Neon', 'Glitter']) { await p.click(`.opts >> text=${k}`); await drag([.2, .4], [.8, .5]); }
+  await p.click('.opts >> text=Eraser'); await p.fill('.size input', '60'); await drag([.2, .8], [.8, .8]); ok((await px(.5, .82)).join() === w.join(), 'the eraser takes it off without harming the pattern', await px(.5, .82)); await p.click('[aria-label="Undo"]'); await p.waitForTimeout(200); ok((await px(.5, .82)).join() === d.join(), 'undo brings it back');
+  await p.click('.toolrow >> text=Stickers'); await p.click('[aria-label="bolt"]'); await p.waitForTimeout(100); await drag([.5, .57], [.3, .3]); await p.click('.toolrow >> text=Words'); await p.fill('textarea[aria-label="Words"]', 'Shiny\nones'); await p.click('.sheet >> nth=-1 >> .primary'); await p.click('.opts >> text=Outline');
+  await p.click('.toolrow >> text=Card art'); await p.fill('[aria-label="Search cards"]', 'furret 136 darkness'); await p.click('.pick .tile'); await p.waitForTimeout(600);
+  await p.click('.toolrow >> text=Background'); await p.click('.pats >> text=Flames'); await p.click('.sheet >> nth=-1 >> [aria-label=Close]'); const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dwn4EIAAAwBAEAf6Ff3wAAAABJRU5ErkJggg==', 'base64');
+  const [f] = await Promise.all([p.waitForEvent('filechooser'), p.click('.toolrow >> text=Photo')]); await f.setFiles({ name: 'a.png', mimeType: 'image/png', buffer: png }); await p.waitForTimeout(400);
+  await p.click('.studio header >> text=Done'); await p.click('.sheet footer >> text=Save'); await p.waitForTimeout(400); const c = await p.evaluate(async () => (await import('./inv.js')).binderList()[0]); const kinds = c.cv.items.map(i => i.t).join(''); ok(kinds === 'ssssexii' || kinds === 'sssssexii', 'everything is saved with the binder', kinds); ok(c.pat === 'Flames', 'the pattern too'); const e = c.cv.items.find(i => i.t === 'e'); ok(e.x < 250 && e.y < 330, 'dragging moved the sticker', e);
+  await p.reload(); await p.waitForSelector('.shelf canvas'); ok(true, 'the cover draws on the shelf after a restart');
+});

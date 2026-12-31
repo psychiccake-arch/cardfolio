@@ -1,0 +1,26 @@
+# Cardfolio
+Trading card collection web app (PWA) for a family, mostly Pokémon cards. Live camera scanning, binders you swipe through, custom covers. Each person syncs to their own Google Drive. Built the same way as Kobinnia (`C:\dev\kobinnia`).
+
+## Layout
+- `app/`: the whole site. Plain ES modules, no build step. `Code.gs.txt` is the Google Apps Script that runs in each owner's account.
+- `app/data/`: card list and fingerprints, made by `tools/`. Never edit by hand.
+- `tests/`: browser tests with a fake camera, fake Drive and fake price data.
+- `tools/`: `fetch.py` downloads card pictures to a work folder, `build_index.py` makes `app/data` from them.
+- `notes/`: Obsidian vault with the project notes.
+
+## After every change
+1. Run the tests: `sh tests/run.sh <venv with playwright>`. They run at the same time and use the installed Chrome. Node is not installed on this PC, but `pip install playwright` in a venv includes one. For looks, `tests/shots.cjs <folder>` saves screenshots.
+2. If any file in `app/` changed, bump `VERSION` in `app/sw.js`. If `app/data` changed, bump `DATA` too.
+3. Add an entry to `notes/Log.md`, and to `notes/Decisions.md` for a real decision.
+4. Commit and push, so nothing is lost.
+
+Never commit card pictures, a connection code, a script key or a web app URL: the repo is public.
+
+## Data rules
+- Docs: `b_all` binders, `c_0`..`c_f` cards by first letter of id, `h_YYYY-MM` history, `a_*` pictures. All but pictures are `{ items: {} }`, and merging keeps the newest of each item by `u`.
+- A physical card is one record. Taking it out sets `st: 'out'` and keeps its binder `b` and pocket `s`. `d: 1` is only for undoing an add.
+- Pockets never shift. Only Sort and making a binder smaller may move cards the owner did not touch.
+- Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
+- Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.
+- Changing `features()` in `match.js` means rebuilding `app/data`, and sets learned on devices (`learned` in kv) stop matching. Clear them if you do.
+- Changing `Code.gs.txt` means every owner must paste and redeploy it by hand, so avoid it.

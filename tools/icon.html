@@ -1,0 +1,6 @@
+<!doctype html><canvas id="c"></canvas><script>
+// Draws the app icon: a gold card in a navy binder pocket.
+window.draw=s=>{const c=document.getElementById('c');c.width=c.height=s;const x=c.getContext('2d');x.scale(s/512,s/512);x.fillStyle='#1f2f52';x.fillRect(0,0,512,512);x.fillStyle='#17233f';x.fillRect(0,0,92,512);x.fillStyle='#dfe5ee';for(const y of[120,256,392]){x.beginPath();x.roundRect(62,y-13,60,26,13);x.fill()}
+const card=(a,b,r,f)=>{x.save();x.translate(a,b);x.rotate(r);x.shadowColor='rgba(0,0,0,.4)';x.shadowBlur=18;x.shadowOffsetY=6;x.fillStyle='#fffaf0';x.beginPath();x.roundRect(-88,-123,176,246,16);x.fill();x.shadowColor='transparent';x.fillStyle=f;x.beginPath();x.roundRect(-74,-109,148,218,8);x.fill();x.restore()};
+card(340,250,.2,'#d8443c');card(268,262,-.09,'#f2b84b');x.save();x.translate(268,262);x.rotate(-.09);x.fillStyle='#fffaf0';x.beginPath();for(let i=0;i<8;i++){const a=i*Math.PI/4-Math.PI/2,k=i%2?17:58;x.lineTo(Math.cos(a)*k,Math.sin(a)*k)}x.fill();x.restore();return c.toDataURL().split(',')[1]}
+</script>

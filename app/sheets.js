@@ -1,0 +1,63 @@
+// Card pictures and the windows for one card: look at it, take it out, find one by name, add by hand.
+import { el, btn, sheet, toast } from './ui.js';
+import * as inv from './inv.js';
+import * as cat from './catalog.js';
+import { askPhoto, shrink } from './studio.js';
+export const day = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+export const n = (k, one, many = one + 's') => `${k.toLocaleString()} ${k === 1 ? one : many}`;
+export const WHY = ['Traded', 'Sold', 'Gave away', 'Lost', 'Missing', 'Removed'];
+const COND = ['', 'Mint', 'Near mint', 'Lightly played', 'Played', 'Damaged'];
+
+export function cardPic(c, big) {
+  const d = el('div', { class: 'card' + (/holo/i.test(c.v || '') ? ' holo' : '') });
+  const blank = () => el('div', { class: 'nopic' }, el('b', {}, c.n), el('small', {}, [c.sn, c.no && '#' + c.no].filter(Boolean).join(' ')));
+  const put = src => { const i = el('img', { alt: `${c.n}${c.sn ? ', ' + c.sn : ''}`, draggable: false, decoding: 'async' }); if (!c.ph) { i.crossOrigin = 'anonymous'; i.loading = big ? 'eager' : 'lazy'; } i.onerror = () => { if (big && !i.dataset.low && !c.ph) { i.dataset.low = 1; i.src = c.img + '/low.webp'; } else i.replaceWith(blank()); }; i.src = src; d.prepend(i); };
+  if (c.ph) inv.photo(c.ph).then(s => s ? put(s) : d.prepend(blank())); else if (c.img) put(c.img + (big ? '/high.webp' : '/low.webp')); else d.prepend(blank());
+  return d;
+}
+export const line = c => [c.sn, c.no && '#' + c.no].filter(Boolean).join(' · ');
+
+export function takeOutSheet(ids, then) {
+  let why = 'Traded'; const who = el('input', { type: 'text', placeholder: 'Who got it? (optional)', 'aria-label': 'Who got it' }), seg = el('div', { class: 'seg' }), fill = () => seg.replaceChildren(...WHY.slice(0, 4).map(w => btn(w, () => { why = w; fill(); }, { on: w === why }))); fill();
+  const one = inv.cards.get(ids[0]);
+  const d = sheet(ids.length === 1 ? `Take out ${one.n}?` : `Take out ${n(ids.length, 'card')}?`, seg, who, el('p', { class: 'hint' }, 'It stays in Taken out, with the pocket it came from, so you can always put it back.'), el('footer', {}, btn('Take out', async () => {
+    d.close(); await inv.takeOut(ids, why, who.value.trim() ? { who: who.value.trim() } : {}); const e = inv.history()[0];
+    toast(ids.length === 1 ? `${one.n} taken out` : `${n(ids.length, 'card')} taken out`, 'Undo', () => inv.undo(e.id), 9000); then?.();
+  }, { class: 'primary' })));
+}
+
+export function cardSheet(id, { move, scan } = {}) {
+  let c = inv.cards.get(id); if (!c) return; const pic = cardPic(c, true), price = el('b', { class: 'price' }), facts = el('p', { class: 'hint' });
+  pic.classList.add('big'); pic.onpointermove = e => { const r = pic.getBoundingClientRect(); pic.style.setProperty('--mx', (e.clientX - r.left) / r.width); pic.style.setProperty('--my', (e.clientY - r.top) / r.height); };
+  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}`; facts.textContent = [cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
+  const v = el('select', { 'aria-label': 'Version', onchange: async e => { await inv.edit(id, { v: e.target.value }); c = inv.cards.get(id); val(); } }), vers = l => v.replaceChildren(...[...new Set([...l, c.v].filter(Boolean))].map(x => el('option', { selected: x === c.v }, x))); vers(cat.VERSIONS);
+  if (c.cid) cat.details(c.cid).then(d => { if (d) { if (d.v.length) vers(d.v); val(); } });
+  const q = el('select', { 'aria-label': 'Condition', onchange: e => inv.edit(id, { q: e.target.value }) }, COND.map(x => el('option', { value: x, selected: x === (c.q || '') }, x || 'Not set')));
+  const note = el('input', { type: 'text', value: c.note || '', placeholder: 'Add a note', 'aria-label': 'Note', onchange: e => inv.edit(id, { note: e.target.value.trim() }) });
+  const own = el('input', { type: 'number', inputMode: 'decimal', min: 0, step: '0.01', value: c.val ?? '', placeholder: 'Automatic', 'aria-label': 'Your own value in dollars', onchange: async e => { await inv.edit(id, { val: e.target.value === '' ? null : +e.target.value }); c = inv.cards.get(id); val(); } });
+  const out = c.st === 'out';
+  const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : inv.where(c)),
+    !out && el('div', { class: 'form2' }, c.cid && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
+    el('footer', {}, out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
+      !c.img && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
+      btn('Add another', async () => { const { id: i, at, u, st, s, b, from, note: nn, q: qq, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
+      move && btn('Move', () => { d.close(); move(id); }), btn('Take out', () => { d.close(); takeOutSheet([id]); }, { class: 'primary' })])); return d;
+}
+
+// Finds a card by name, set or number. Resolves with a catalogue card, or null.
+export const finder = (title = 'Find a card', { hand } = {}) => new Promise(ok => {
+  let got = null; const res = el('div', { class: 'grid pick' }), input = el('input', { type: 'text', placeholder: 'Try "charizard 151" or "pikachu 58/102"', 'aria-label': 'Search cards', autocomplete: 'off', enterKeyHint: 'search' });
+  const go = () => { const l = cat.search(input.value); res.replaceChildren(...l.map(c => el('button', { type: 'button', class: 'tile', onclick: () => { got = c; d.close(); } }, cardPic(cat.info(c)), el('b', {}, c.n), el('small', {}, `${c.sn} #${c.no}`)))); if (!l.length && input.value.trim()) res.append(el('p', { class: 'hint' }, 'No card matches that. Try fewer words.')); };
+  let t; input.oninput = () => { clearTimeout(t); t = setTimeout(go, 180); };
+  const d = sheet(title, input, hand && btn("It isn't in the list, add it by hand", () => { d.close(); handSheet(hand); }, { class: 'flat' }), res); d.classList.add('tall'); d.addEventListener('close', () => ok(got)); input.focus();
+  cat.ready().then(() => input.value && go()).catch(() => toast('The card list could not load. Check your internet and try again.'));
+});
+
+// Any other trading card: sports, Magic, Yu-Gi-Oh, homemade.
+export function handSheet(add) {
+  let ph = null; const f = (p, l) => el('input', { type: 'text', placeholder: p, 'aria-label': l }), name = f('Name on the card', 'Name'), set = f('Game or set', 'Game or set'), no = f('Number (optional)', 'Number'), show = el('div', { class: 'handpic' }), err = el('p', { class: 'err', role: 'alert' });
+  const d = sheet('Add a card by hand', el('p', { class: 'hint' }, 'For sports cards, other games, or anything the scanner does not know.'), name, set, no, show, btn('Take or choose a photo', async () => { const file = await askPhoto(); if (!file) return; try { ph = await shrink(file, 700); show.replaceChildren(el('img', { src: ph.data, alt: 'Card photo' })); } catch (e) { toast(e.message); } }), err,
+    el('footer', {}, btn('Add card', async () => { if (!name.value.trim()) return err.textContent = 'Give the card a name first.'; const x = { cid: '', n: name.value.trim(), sn: set.value.trim(), no: no.value.trim(), img: '', v: 'Normal' }; if (ph) x.ph = await inv.savePhoto(ph.data); d.close(); add(x); }, { class: 'primary' }))); name.focus();
+}
+// The usual version of a card, so adding is one tap.
+export async function withVersion(x) { const d = x.cid ? await Promise.race([cat.details(x.cid), new Promise(k => setTimeout(k, 2500))]) : null; return { ...x, v: x.v || d?.v[0] || 'Normal' }; }

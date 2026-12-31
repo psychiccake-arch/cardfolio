@@ -1,0 +1,27 @@
+# Features
+**Scanning**
+- Live camera. Nothing is photographed or saved
+- Add, take out, or just look a card up. It says if you already have it and where it is
+- "Add on its own" for going through a stack hands-free
+- Shows other cards with the same picture, so the right printing can be chosen
+- Find any card by name, set or number. Works offline
+- Add sports cards, other games or anything else by hand, with a photo
+
+**Binders**
+- Swipe through pages. One page on a phone, two side by side on a tablet or computer
+- As many as you like: 1, 4, 9, 12 or 16 pockets, any page color
+- Cover studio: pen, marker, neon, glitter and eraser, words in 5 fonts, 16 stickers, photos and card art, 12 patterns
+- "Complete a set" binders with a place for every card in the set, faint until you own it
+- Hold a card to lift it, then tap a pocket to move or swap
+
+**Never losing track**
+- Taking a card out leaves its pocket empty. Nothing shifts, and a faint picture shows what was there and why it left
+- Trades: scan both sides, finish once. An unfinished trade is kept
+- Check this binder: go through it beside the real one and tap what is missing
+- Taken out list and full history, with undo
+
+**The rest**
+- Prices from TCGplayer through TCGdex, or your own value
+- Sync through each person's own Google Drive
+- Backup file and spreadsheet list
+- Learns new sets by itself, once a day

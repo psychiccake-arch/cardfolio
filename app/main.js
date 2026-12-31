@@ -1,0 +1,204 @@
+import { el, btn, icon, sheet, toast, swatches } from './ui.js';
+import * as db from './store.js';
+import * as inv from './inv.js';
+import * as cat from './catalog.js';
+import * as sync from './sync.js';
+import { learn } from './camera.js';
+import { coverCanvas, FONTS } from './covers.js';
+import { studio, COLORS } from './studio.js';
+import { book } from './book.js';
+import { scanner } from './scan.js';
+import { cardPic, cardSheet, takeOutSheet, finder, withVersion, line, day, n, WHY } from './sheets.js';
+const $ = s => document.querySelector(s), main = $('#main'), nav = $('#nav');
+let tab = 'binders', openId = null, bk = null, moving = null, checking = null;
+const GRIDS = { '3x3': '9 pockets (3 x 3)', '2x2': '4 pockets (2 x 2)', '4x3': '12 pockets (4 x 3)', '4x4': '16 pockets (4 x 4)', '1x1': '1 big pocket' };
+const PAGES = ['#23262e', '#f4f1ea', '#1f3350', '#3b1f2b', '#20402f', '#cfd8e3', '#f7d9e3', '#d9ccf0'];
+
+// ---------- tabs ----------
+const TABS = [['binders', 'Binders', 'binder'], ['cards', 'Cards', 'cards'], ['scan', 'Scan', 'scan'], ['trades', 'Trades', 'swap'], ['more', 'More', 'gear']];
+const drawNav = () => nav.replaceChildren(...TABS.map(([k, l, i]) => { const b = btn(l, () => k === 'scan' ? scan(openId ? { bid: openId } : {}) : go(k), { icon: i, text: true, on: k === 'scan' ? null : k === tab, class: k === 'scan' ? 'scanbtn' : '' }); return b; }));
+function go(k) { bk?.stop(); bk = null; openId = null; moving = checking = null; tab = k; document.body.dataset.tab = k; drawNav(); draw(); main.scrollTop = 0; }
+const scan = o => { scanner(o); };
+function draw() { if (openId) return; ({ binders: shelf, cards: cardsTab, trades: tradesTab, more: moreTab })[tab](); }
+const syncBtn = () => { const b = el('button', { type: 'button', class: 'sync', onclick: syncSheet }, icon('cloud'), el('b')); setTimeout(showSync); return b; };
+const worth = l => { const v = cat.total(l); return n(l.length, 'card') + (v ? `, worth about ${cat.money(v)}` : ''); };
+const head = (t, ...x) => el('header', { class: 'head' }, el('h1', {}, t), el('div', { class: 'grow' }), ...x);
+
+// ---------- binders ----------
+function shelf() {
+  const l = inv.binderList(), all = inv.alive(), loose = inv.loose().length;
+  main.replaceChildren(head('Cardfolio', syncBtn()), all.length ? el('p', { class: 'sum' }, worth(all), loose ? btn(`${loose} loose`, () => { filter = 'loose'; go('cards'); }, { class: 'pill' }) : '') : el('p', { class: 'sum' }, l.length ? 'Scan a card to start filling your binders.' : 'Make your first binder, then scan cards into it.'),
+    el('div', { class: 'shelf' }, l.map(b => { const k = inv.layout(b.id).size; return el('article', {}, el('button', { type: 'button', class: 'cover', 'aria-label': `Open ${b.n}`, onclick: () => openBinder(b.id) }, coverCanvas(b)), el('div', { class: 'row' }, el('div', { class: 'grow' }, el('b', {}, b.n), el('small', {}, b.want ? `${k} of ${b.want.length}` : n(k, 'card'))), btn(`Customize ${b.n}`, () => editBinder(b), { icon: 'edit', class: 'flat' }))); }),
+      el('article', {}, el('button', { type: 'button', class: 'cover new', onclick: () => editBinder() }, icon('plus'), 'New binder'))));
+}
+function editBinder(old) {
+  const b = old ? structuredClone(old) : { n: '', col: COLORS[Math.floor(Math.random() * 9)], col2: '#ffffff', pat: 'Rays', font: 'Nunito', grid: [3, 3], pages: 20, pg: PAGES[0], cv: { items: [] } };
+  const name = el('input', { type: 'text', value: b.n, maxLength: 40, placeholder: 'Fire types, Trades, Favorites…', 'aria-label': 'Binder name', oninput: () => { b.n = name.value; clearTimeout(t); t = setTimeout(art, 250); } }), preview = el('div', { class: 'preview' }); let t;
+  const art = () => preview.replaceChildren(coverCanvas({ ...b, n: b.n || 'My binder' }, 300));
+  const grid = el('select', { 'aria-label': 'Pockets on a page', onchange: () => b.grid = grid.value.split('x').map(Number) }, Object.entries(GRIDS).map(([k, l]) => el('option', { value: k, selected: k === b.grid.join('x') }, l)));
+  const pages = el('input', { type: 'number', inputMode: 'numeric', min: 1, max: 200, value: b.pages, 'aria-label': 'Number of pages' }), font = el('select', { 'aria-label': 'Name font', onchange: () => { b.font = font.value; art(); } }, FONTS.map(f => el('option', { value: f, selected: f === b.font, style: `font-family:"${f}"` }, f)));
+  const pg = el('div', {}), paper = () => pg.replaceChildren(swatches(PAGES, b.pg, (c, more) => { b.pg = c; if (!more) paper(); }, true)); paper();
+  const kind = el('select', { 'aria-label': 'Kind of binder', onchange: () => { setRow.hidden = kind.value !== 'set'; pagesRow.hidden = kind.value === 'set'; } }, el('option', { value: 'own' }, 'My own order'), el('option', { value: 'set' }, 'Complete a set'));
+  const which = el('select', { 'aria-label': 'Set' }), setRow = el('label', { hidden: true }, 'Set', which), pagesRow = el('label', { hidden: !!old?.want }, 'Pages', pages);
+  if (!old) cat.ready().then(() => { const g = new Map(); for (const s of [...cat.sets].reverse()) { if (!s.cards.length) continue; if (!g.has(s.era)) g.set(s.era, el('optgroup', { label: s.era })); g.get(s.era).append(el('option', { value: s.id }, `${s.name} (${s.cards.length})`)); } which.replaceChildren(...g.values()); which.onchange = () => { if (!name.value || name.dataset.auto) { b.n = name.value = cat.sets.find(s => s.id === which.value).name; name.dataset.auto = 1; art(); } }; }).catch(() => {});
+  const err = el('p', { class: 'err', role: 'alert' });
+  const save = async () => {
+    b.n = name.value.trim(); if (!b.n) { err.textContent = 'Give the binder a name first.'; return name.focus(); }
+    if (!old && kind.value === 'set') { const s = cat.sets.find(x => x.id === which.value); if (!s) { err.textContent = 'The set list is still loading. Try again in a moment.'; return; } b.want = s.cards.map(c => [c.cid, c.n, c.no, c.img ? 1 : 0]); b.set = s.id; }
+    b.pages = b.want ? Math.ceil(b.want.length / inv.pocketsOf(b)) : Math.max(1, Math.min(200, Math.round(+pages.value) || 20));
+    if (old) { const fresh = inv.binder(old.id); b.u = fresh.u; b.chk = fresh.chk; const k = inv.layout(old.id).size; if (b.pages * inv.pocketsOf(b) < k) { err.textContent = `This binder holds ${n(k, 'card')}. It needs at least ${n(Math.ceil(k / inv.pocketsOf(b)), 'page')}.`; return; } }
+    const id = await inv.saveBinder(b); d.close(); if (!old) { localStorage.setItem('scanbinder', id); openBinder(id); } else if (openId) openBinder(id, bk?.at);
+  };
+  const d = sheet(old ? 'Customize binder' : 'New binder', el('div', { class: 'binderform' }, el('div', {}, preview, btn('Design the cover', () => studio({ ...b, n: name.value || 'My binder' }, { pickCard: () => finder('Pick a card for the cover'), done: x => { Object.assign(b, { col: x.col, col2: x.col2, pat: x.pat, cv: x.cv }); art(); } }), { icon: 'paint', text: true, class: 'wide' })),
+    el('div', { class: 'form2' }, el('label', {}, 'Name', name), !old && el('label', {}, 'Kind', kind), !old && setRow, el('label', {}, 'Name font', font), el('label', {}, 'Page size', grid), pagesRow, el('div', { class: 'lab' }, 'Page color', pg))), err,
+    el('footer', {}, old && btn('Delete binder', async () => { d.close(); await inv.dropBinder(old.id); go('binders'); toast(`Deleted ${old.n}. Its cards are now loose.`, 'Undo', () => inv.undropBinder(old.id), 10000); }, { class: 'danger' }), old && !old.want && btn('Sort cards', () => { d.close(); sortSheet(old.id); }), btn(old ? 'Save' : 'Create binder', save, { class: 'primary' })));
+  art(); if (!old) name.focus();
+}
+const BY = { 'Name': (a, b) => a.n.localeCompare(b.n), 'Set and number': (a, b) => (a.sn || '').localeCompare(b.sn || '') || (parseInt(a.no) || 0) - (parseInt(b.no) || 0), 'Value, highest first': (a, b) => (cat.price(b) || 0) - (cat.price(a) || 0), 'Oldest first': (a, b) => a.at - b.at };
+const sortSheet = id => { const d = sheet('Sort this binder', el('p', {}, 'This moves every card and closes any gaps, so it will no longer match the real binder until you move the cards there too.'), el('div', { class: 'menu' }, Object.entries(BY).map(([k, f]) => btn(k, async () => { d.close(); const was = [...inv.layout(id).values()].map(c => [c.id, c.s]); await inv.sortBinder(id, f); toast('Binder sorted', 'Undo', async () => { const m = new Map(was); await inv.sortBinder(id, (a, b) => m.get(a.id) - m.get(b.id)); for (const [c, s] of was.reverse()) await inv.move(c, id, s); }, 10000); })))); };
+
+// ---------- inside a binder ----------
+function openBinder(id, start) {
+  bk?.stop(); openId = id; tab = 'binders'; document.body.dataset.tab = 'book'; drawNav();
+  const b = inv.binder(id); if (!b) return go('binders');
+  const host = el('div', { class: 'bookhost' }), num = el('button', { type: 'button', class: 'pagenum flat', onclick: jump }), bar = el('div', { class: 'bookbar' }), B = () => inv.binder(id);
+  main.replaceChildren(el('div', { class: 'reader' }, el('header', { class: 'head slim' }, btn('All binders', () => go('binders'), { icon: 'back', class: 'flat' }), el('h2', { class: 'grow' }, b.n), btn('Customize', () => editBinder(B()), { icon: 'edit', class: 'flat' })), host, bar));
+  const drawBar = () => {
+    if (moving) return bar.replaceChildren(el('p', { class: 'grow' }, `Tap a pocket for ${inv.cards.get(moving).n}`), btn('Make it loose', async () => { const m = moving; moving = null; await inv.move(m, '', null); }), btn('Cancel', () => { moving = null; refresh(); }));
+    if (checking) return bar.replaceChildren(btn('Stop', () => { checking = null; refresh(); }), el('p', { class: 'grow' }, checking.size ? `${n(checking.size, 'card')} not there` : 'Tap every card that is not in the real binder'), btn('Finish', finish, { class: 'primary' }));
+    bar.replaceChildren(btn('Previous page', () => bk.prev(), { icon: 'back' }), num, btn('Next page', () => bk.next(), { icon: 'next' }), el('div', { class: 'grow' }), btn('Scan into this binder', () => scan({ bid: id }), { icon: 'scan', text: true, class: 'primary' }));
+  };
+  const refresh = () => { drawBar(); bk.refresh(); };
+  const pocketCount = () => inv.pocketsOf(B());
+  function jump() { const p = el('input', { type: 'number', inputMode: 'numeric', min: 1, max: B().pages, 'aria-label': 'Page number' }), d = sheet('Go to a page', p, el('footer', {}, btn('Cover', () => { d.close(); bk.go(0); }), btn('Go', () => { d.close(); if (+p.value) bk.go(Math.max(1, Math.min(B().pages, +p.value)) + 1); }, { class: 'primary' }))); }
+  async function finish() {
+    const l = [...checking]; if (!l.length) { checking = null; await inv.checked(id, []); return toast(`${B().n} matches. Checked today.`); }
+    const d = sheet(`${n(l.length, 'card')} missing`, el('p', {}, 'These move to Taken out as Missing. If you remember where one went, change it there, or put it back when it turns up.'), el('div', { class: 'grid' }, l.map(i => el('div', { class: 'tile' }, cardPic(inv.cards.get(i)), el('b', {}, inv.cards.get(i).n)))), el('footer', {}, btn('Keep checking', () => d.close()), btn('Update the binder', async () => { d.close(); checking = null; await inv.checked(id, l); toast(`${B().n} now matches the real one`); }, { class: 'primary' })));
+  }
+  function inside() {
+    const b = B(), l = [...inv.layout(id).values()], v = cat.total(l), top = [...l].sort(BY['Value, highest first'])[0], g = inv.gone().filter(c => c.b === id);
+    return el('div', { class: 'inside', style: `--page:${b.pg}` }, el('div', { class: 'label' }, el('h3', {}, b.n), el('dl', {}, ...[el('dt', {}, 'Cards'), el('dd', {}, b.want ? `${l.length} of ${b.want.length}` : String(l.length)), v ? [el('dt', {}, 'Worth about'), el('dd', {}, cat.money(v))] : '', top && cat.price(top) ? [el('dt', {}, 'Best card'), el('dd', {}, `${top.n}, ${cat.money(cat.price(top))}`)] : '', el('dt', {}, 'Taken out'), el('dd', {}, String(g.length)), el('dt', {}, 'Last checked'), el('dd', {}, b.chk ? day(b.chk) : 'Never')].flat()),
+      btn('Check this binder', () => { checking = new Set(); drawBar(); bk.go(2); toast('Go page by page with the real binder. Tap any card that is not there.'); }, { icon: 'check', text: true, disabled: !l.length })));
+  }
+  function page(p) {
+    const b = B(), [cols, rows] = b.grid, k = cols * rows, l = inv.layout(id), g = inv.ghosts(id);
+    return el('div', { class: 'page', style: `--page:${b.pg};--cols:${cols};--rows:${rows}` }, el('div', { class: 'pockets' }, [...Array(k)].map((_, i) => {
+      const s = p * k + i, c = l.get(s), w = b.want?.[s], old = g.get(s); if (b.want && !w && !c) return el('div', { class: 'pocket none' });
+      const inner = c ? cardPic(c) : w ? el('div', { class: 'ghost' }, cardPic({ n: w[1], no: w[2], img: w[3] ? cat.byId.get(w[0])?.img || '' : '' }), el('small', {}, `#${w[2]}`)) : old ? el('div', { class: 'ghost' }, cardPic(old), el('small', {}, old.out.why)) : icon('plus');
+      const q = el('button', { type: 'button', class: 'pocket' + (c ? ' full' : '') + (c && checking?.has(c.id) ? ' miss' : '') + (moving && c?.id === moving ? ' lift' : ''), 'aria-label': c ? c.n : w ? `Empty pocket for ${w[1]}` : old ? `Empty pocket, ${old.n} was ${old.out.why.toLowerCase()}` : 'Empty pocket', onclick: () => tap(s) }, inner);
+      if (c && !checking) { let t; q.addEventListener('pointerdown', e => { const x = e.clientX; clearTimeout(t); t = setTimeout(() => { if (!moving) { lift(c.id); q.dataset.held = 1; navigator.vibrate?.(20); } }, 550); q.onpointermove = m => Math.abs(m.clientX - x) > 8 && clearTimeout(t); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) q.addEventListener(n, () => clearTimeout(t)); q.oncontextmenu = e => e.preventDefault(); }
+      return q;
+    })), el('span', { class: 'no' }, String(p + 1)));
+  }
+  let held = 0; const lift = m => { moving = m; held = Date.now(); refresh(); };
+  async function tap(s) {
+    const c = inv.layout(id).get(s);
+    if (checking) { if (!c) return; checking.has(c.id) ? checking.delete(c.id) : checking.add(c.id); return refresh(); }
+    if (moving) { if (Date.now() - held < 700 && c?.id === moving) return; const m = moving; moving = null; if (c?.id === m) return refresh(); await inv.move(m, id, s); return; }
+    if (c) return cardSheet(c.id, { move: lift });
+    const w = B().want?.[s], old = inv.ghosts(id).get(s), put = async x => { const [m] = await inv.add([await withVersion(x)], id, s); toast(`${m.n} added`); };
+    const d = sheet(w ? `${w[1]} #${w[2]}` : 'Empty pocket', old && el('p', {}, `${old.n} was here. ${old.out.why}${old.out.who ? ' to ' + old.out.who : ''} on ${day(old.out.at)}.`), el('div', { class: 'menu' },
+      w && btn('I have this card', () => { d.close(); const x = cat.byId.get(w[0]); put(x ? cat.info(x) : { cid: w[0], n: w[1], no: w[2], sn: B().n, img: '' }); }, { class: 'primary' }), old && btn(`Put ${old.n} back`, () => { d.close(); inv.putBack([old.id]); }), old && btn('Forget what was here', () => { d.close(); inv.hideGhost(old.id); }),
+      !w && btn('Scan a card into it', () => { d.close(); scan({ bid: id, slot: s }); }, { icon: 'scan', text: true }), !w && btn('Find a card by name', async () => { d.close(); const x = await finder('Find a card', { hand: put }); if (x) put(cat.info(x)); }, { icon: 'find', text: true }), inv.loose().length && btn('Choose from loose cards', () => { d.close(); choose('Loose cards', inv.loose(), c => inv.move(c.id, id, s)); }, { icon: 'cards', text: true })));
+  }
+  let ready = false;
+  bk = book(host, { count: () => B().pages + 2, start: Math.min(start ?? +(localStorage.getItem('at_' + id) || 0), b.pages + 1), ratio: () => { const [c, r] = B().grid; return (r * 93 + 12) / (c * 67 + 10); },
+    face: i => i === 0 ? el('div', { class: 'front', style: `background:${B().col}` }, coverCanvas(B(), 600)) : i === 1 ? inside() : page(i - 2),
+    onTurn: (i, seen) => { if (ready) localStorage.setItem('at_' + id, i); const p = seen.filter(x => x > 1).map(x => x - 1); num.textContent = p.length ? `Page ${p.join(' and ')} of ${B().pages}` : seen.includes(0) ? 'Cover' : 'Inside cover'; } }); ready = true; drawBar();
+  bk.redraw = () => { if (!inv.binder(id)) return go('binders'); if (moving && inv.cards.get(moving)?.st !== 'in') moving = null; refresh(); };
+  for (const c of inv.layout(id).values()) if (c.cid) cat.details(c.cid);
+}
+const choose = (title, l, pick) => { const d = sheet(title, el('div', { class: 'grid pick' }, l.slice(0, 300).map(c => el('button', { type: 'button', class: 'tile', onclick: () => { d.close(); pick(c); } }, cardPic(c), el('b', {}, c.n), el('small', {}, line(c)))))); d.classList.add('tall'); };
+
+// ---------- all cards ----------
+let filter = 'all', q = '', order = 'Newest first', picked = null, shown = 120;
+const SORT = { 'Newest first': (a, b) => (b.out?.at || b.at) - (a.out?.at || a.at), ...BY };
+function cardsTab() {
+  const input = el('input', { type: 'search', value: q, placeholder: 'Search your cards', 'aria-label': 'Search your cards', oninput: () => { q = input.value; shown = 120; fill(); } }), grid = el('div', { class: 'grid' }), info = el('p', { class: 'sum' }), bar = el('div', { class: 'pickbar' });
+  const F = { all: ['All', () => inv.alive()], loose: ['Loose', () => inv.loose()], dup: ['Doubles', () => { const m = new Map(); const l = inv.alive(); for (const c of l) if (c.cid) m.set(c.cid, (m.get(c.cid) || 0) + 1); return l.filter(c => m.get(c.cid) > 1); }], gone: ['Taken out', () => inv.gone()] };
+  const seg = el('div', { class: 'seg' }), segs = () => seg.replaceChildren(...Object.entries(F).map(([k, [l]]) => btn(l, () => { filter = k; picked = null; shown = 120; segs(); fill(); }, { on: k === filter })));
+  function fill() {
+    const w = q.toLowerCase().split(/\s+/).filter(Boolean), l = F[filter][1]().filter(c => { const s = `${c.n} ${c.sn} ${c.no} ${c.v} ${c.note || ''} ${c.out?.who || ''} ${c.out?.why || ''}`.toLowerCase(); return w.every(x => s.includes(x)); }).sort(filter === 'dup' && order === 'Newest first' ? BY.Name : SORT[order]);
+    info.textContent = l.length ? worth(l) : '';
+    grid.replaceChildren(...l.slice(0, shown).map(c => el('button', { type: 'button', class: 'tile' + (picked?.has(c.id) ? ' on' : ''), 'aria-pressed': picked ? String(picked.has(c.id)) : null, onclick: () => { if (picked) { picked.has(c.id) ? picked.delete(c.id) : picked.add(c.id); return fill(); } cardSheet(c.id, { move: moveTo }); } }, cardPic(c), el('b', {}, c.n), el('small', {}, c.st === 'out' ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''}, ${day(c.out.at)}` : [line(c), cat.money(cat.price(c))].filter(Boolean).join(' · ')))));
+    if (l.length > shown) grid.append(btn(`Show ${Math.min(120, l.length - shown)} more`, () => { shown += 120; fill(); }, { class: 'wide' }));
+    if (!l.length) grid.append(el('p', { class: 'hint empty' }, q ? 'No cards match that.' : { all: 'No cards yet. Tap Scan to add your first one.', loose: 'No loose cards. Everything is in a binder.', dup: 'No doubles yet.', gone: 'Nothing has been taken out. Cards you trade or remove show up here.' }[filter]));
+    const k = picked?.size || 0; bar.replaceChildren(...(picked ? [el('p', { class: 'grow' }, k ? `${k} chosen` : 'Tap cards to choose them'), ...(filter === 'gone' ? [btn('Put back', async () => { const i = [...picked]; picked = null; await inv.putBack(i); toast(`${n(i.length, 'card')} put back`); }, { disabled: !k, class: 'primary' })] : [btn('Move', () => moveMany([...picked]), { disabled: !k }), btn('Take out', () => takeOutSheet([...picked], () => { picked = null; cardsTab(); }), { disabled: !k, class: 'primary' })]), btn('Cancel', () => { picked = null; fill(); })] : [])); bar.hidden = !picked;
+  }
+  main.replaceChildren(head('Cards', btn('Add by name', async () => { const put = async x => { const [m] = await inv.add([await withVersion(x)], ''); toast(`${m.n} is in your loose cards`); }; const x = await finder('Add a card', { hand: put }); if (x) put(cat.info(x)); }, { icon: 'plus', text: true }), btn('Choose', () => { picked = picked ? null : new Set(); fill(); })), el('div', { class: 'row tools' }, input, el('select', { 'aria-label': 'Sort', onchange: e => { order = e.target.value; fill(); } }, Object.keys(SORT).map(k => el('option', { selected: k === order }, k)))), seg, info, grid, bar); segs(); fill();
+}
+const binderMenu = (title, pick) => { const d = sheet(title, el('div', { class: 'menu' }, inv.binderList().map(b => btn(b.n, () => { d.close(); pick(b.id); })), btn('Loose cards', () => { d.close(); pick(''); }))); };
+const moveTo = id => binderMenu('Move to', async bid => { if (!bid) return inv.move(id, '', null); openBinder(bid); moving = id; bk.redraw(); if (bk.at < 2) bk.go(2); });
+const moveMany = ids => binderMenu(`Move ${n(ids.length, 'card')} to`, async bid => { let stuck = 0; for (const i of ids) { const c = inv.cards.get(i); if (c.b === bid && inv.layout(bid).get(c.s)?.id === i) continue; const s = bid ? inv.freePocket(bid, c.cid) : null; if (bid && s == null) { stuck++; continue; } await inv.move(i, bid, s); } picked = null; cardsTab(); toast(stuck ? `${n(stuck, 'card')} had no free pocket there, so nothing changed for ${stuck === 1 ? 'it' : 'them'}.` : `${n(ids.length, 'card')} moved`); });
+
+// ---------- trades and history ----------
+let deal = null; const blank = () => ({ out: [], ins: [], who: '', bid: '' });
+const saveDeal = () => db.kvSet('trade', deal);
+const KIND = { add: 'Added', out: 'Taken out', back: 'Put back', trade: 'Trade', check: 'Checked' };
+function tradesTab() {
+  deal.out = deal.out.filter(i => inv.cards.get(i)?.st === 'in');
+  const outs = deal.out.map(i => inv.cards.get(i)), redraw = () => { saveDeal(); if (tab === 'trades' && !openId) tradesTab(); }, vo = cat.total(outs), vi = cat.total(deal.ins), diff = vi - vo;
+  const side = (title, l, drop, ...b) => el('section', { class: 'side' }, el('h3', {}, title), el('div', { class: 'grid small' }, l.map((c, i) => el('button', { type: 'button', class: 'tile', 'aria-label': `Remove ${c.n} from the trade`, onclick: () => { drop(i); redraw(); } }, cardPic(c), el('small', {}, [c.n, cat.money(cat.price(c))].filter(Boolean).join(' '))))), l.length ? el('p', { class: 'hint' }, `About ${cat.money(cat.total(l))}. Tap a card to remove it.`) : '', el('div', { class: 'row' }, b));
+  const addOut = c => { if (!deal.out.includes(c.id)) deal.out.push(c.id); redraw(); }, addIn = x => { deal.ins.push(x); if (x.cid) cat.details(x.cid).then(redraw); redraw(); };
+  const who = el('input', { type: 'text', value: deal.who, placeholder: 'Trading with (optional)', 'aria-label': 'Trading with', oninput: () => { deal.who = who.value; saveDeal(); } }), dest = el('select', { 'aria-label': 'Put new cards in', onchange: () => { deal.bid = dest.value; saveDeal(); } }, el('option', { value: '' }, 'Loose cards'), inv.binderList().map(b => el('option', { value: b.id, selected: b.id === deal.bid }, b.n)));
+  const any = outs.length + deal.ins.length, h = inv.history();
+  main.replaceChildren(head('Trades'), el('p', { class: 'sum' }, any ? 'This trade is saved until you finish it.' : 'Scan what you give and what you get, then finish. Both sides update together, so nothing is forgotten.'),
+    el('div', { class: 'deal' }, side('You give', outs, i => deal.out.splice(i, 1), btn('Scan', () => scan({ mode: 'out', pick: addOut, title: 'Cards you give' }), { icon: 'scan', text: true }), btn('Choose', () => choose('Which card are you giving?', inv.alive().filter(c => !deal.out.includes(c.id)).sort(BY.Name), addOut))),
+      side('You get', deal.ins, i => deal.ins.splice(i, 1), btn('Scan', () => scan({ mode: 'add', pick: addIn, title: 'Cards you get' }), { icon: 'scan', text: true }), btn('By name', async () => { const put = async x => addIn(await withVersion(x)), x = await finder('What are you getting?', { hand: put }); if (x) put(cat.info(x)); }))),
+    any ? el('div', { class: 'close' }, vo && vi ? el('p', {}, Math.abs(diff) < .5 ? 'The two sides are about even.' : `You ${diff > 0 ? 'gain' : 'lose'} about ${cat.money(Math.abs(diff))}.`) : '', who, el('label', {}, 'New cards go in', dest), el('div', { class: 'row' }, btn('Clear', () => { const was = deal; deal = blank(); redraw(); toast('Trade cleared', 'Undo', () => { deal = was; redraw(); }); }), btn('Finish trade', async () => { const x = deal; deal = blank(); await saveDeal(); await inv.trade({ outIds: x.out, ins: x.ins, who: x.who.trim(), bid: x.bid }); const e = inv.history()[0]; toast('Trade finished. Your collection is up to date.', 'Undo', () => inv.undo(e.id), 9000); }, { class: 'primary' }))) : '',
+    el('h2', {}, 'History'), h.length ? el('div', { class: 'log' }, h.slice(0, logs).map(entry), h.length > logs ? btn('Show more', () => { logs += 50; tradesTab(); }) : '') : el('p', { class: 'hint' }, 'Everything you add, take out or trade is listed here.'));
+}
+let logs = 40; const nameList = ids => { const l = ids.map(i => inv.cards.get(i)?.n).filter(Boolean); return l.slice(0, 4).join(', ') + (l.length > 4 ? ` and ${l.length - 4} more` : ''); };
+function entry(e) {
+  const t = e.kind === 'trade' ? `Gave ${nameList(e.ids) || 'nothing'}. Got ${nameList(e.got) || 'nothing'}.` : e.kind === 'check' ? `${inv.binders.get(e.b)?.n || 'A binder'}: ${e.ids.length ? n(e.ids.length, 'card') + ' missing' : 'everything there'}` : nameList(e.ids);
+  return el('article', { class: 'entry' + (e.undone ? ' undone' : '') }, icon({ add: 'plus', out: 'up', back: 'undo', trade: 'swap', check: 'check' }[e.kind] || 'clock'), el('div', { class: 'grow' }, el('b', {}, e.kind === 'trade' && e.who ? `Trade with ${e.who}` : e.kind === 'out' && WHY.includes(e.why) ? e.why + (e.who ? ` to ${e.who}` : '') : KIND[e.kind]), el('p', {}, t), el('small', {}, new Date(e.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) + (e.undone ? ' · Undone' : ''))), inv.canUndo(e) ? btn('Undo', async () => { await inv.undo(e.id); toast('Undone'); }) : '');
+}
+
+// ---------- more ----------
+function moreTab() {
+  const it = (t, s, i, f) => el('button', { type: 'button', class: 'item', onclick: f }, icon(i), el('span', {}, el('b', {}, t), el('small', {}, s)));
+  main.replaceChildren(head('More', syncBtn()), el('div', { class: 'items' },
+    it('Google Drive sync', 'Save to your own Google account and use every device', 'cloud', syncSheet), it('How to use Cardfolio', 'Scanning, binders, trades and checking', 'find', help),
+    it('Save a backup file', 'One file with every card, binder and photo', 'up', async () => { const f = new File([await inv.backup()], `Cardfolio ${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' }); saveFile(f); }),
+    it('Bring back a backup', 'Adds what is in the file to what is here', 'undo', () => { const i = el('input', { type: 'file', accept: '.json,application/json' }); i.onchange = async () => { try { await inv.restore(await i.files[0].text()); toast('Backup restored'); } catch (e) { toast(e instanceof SyntaxError ? 'That is not a Cardfolio backup.' : e.message); } }; i.click(); }),
+    it('Save a card list', 'A spreadsheet of what you own', 'cards', () => { const q = s => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }, rows = [['Name', 'Set', 'Number', 'Version', 'Condition', 'Value', 'Where', 'Added', 'Note'], ...inv.alive().sort(BY.Name).map(c => [c.n, c.sn, c.no, c.v, c.q, cat.price(c) ?? '', inv.where(c), day(c.at), c.note])]; saveFile(new File(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], 'Cardfolio cards.csv', { type: 'text/csv' })); })),
+    el('p', { class: 'hint' }, 'Card pictures, names and prices come from TCGdex. Prices are TCGplayer market prices and only a guide. Cardfolio is a family project and is not connected with Nintendo, The Pokémon Company or any card maker.'));
+}
+const saveFile = f => { const u = URL.createObjectURL(f), a = el('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
+const help = () => sheet('How to use Cardfolio', ...[['Scan cards in', 'Tap Scan and hold one card inside the frame. When the right card shows, tap Add. Turn on "Add on its own" to go through a stack without tapping. No picture is taken.'], ['Traded a card?', 'Use Trades and scan both sides, or tap Scan, then Take out. The pocket stays empty and remembers what was there, so no other card shifts.'], ['Forgot to take one out?', 'Open the binder, turn to the inside cover and tap "Check this binder". Go through it beside the real one and tap whatever is not there.'], ['Move cards', 'Hold a card in the binder until it lifts, turn pages if you need to, then tap a pocket. A card already there swaps places.'], ['Make it yours', 'Tap the pencil on a binder, then "Design the cover" to draw, or add words, stickers, photos and card art.'], ['Reprints and shiny versions', 'Some pictures are printed on several cards, and the camera cannot tell a reverse holo. Check the small number and choose the version.']].flatMap(([t, p]) => [el('h3', {}, t), el('p', {}, p)]));
+
+// ---------- sync ----------
+const LABEL = { off: 'Set up sync', wait: 'Syncing', busy: 'Syncing', ok: 'Synced', offline: 'Offline, saved here', error: 'Sync problem' };
+const showSync = () => document.querySelectorAll('.sync').forEach(b => { b.dataset.s = sync.state.status; b.querySelector('b').textContent = LABEL[sync.state.status]; });
+db.bus.addEventListener('sync', showSync);
+const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { sheet('Copy this', el('textarea', { class: 'raw', value: t, readOnly: true, onfocus: e => e.target.select() })); } };
+let scriptText = '', key = '';
+async function syncSheet() {
+  const c = sync.config();
+  if (c) { const d = sheet('Google Drive sync', el('p', {}, sync.state.status === 'error' ? sync.state.error : sync.state.at ? `Last synced at ${new Date(sync.state.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Your cards are in the Cardfolio folder in your Google Drive.` : LABEL[sync.state.status]), el('p', { class: 'hint' }, 'To add your other phone or tablet, copy the connection code and paste it there. Treat it like a password: anyone with it can open and change this collection.'),
+    el('footer', {}, btn('Disconnect this device', async () => { d.close(); await sync.disconnect(); toast('Disconnected. Your cards are still on this device and in Drive.'); }, { class: 'danger' }), btn('Sync now', () => { d.close(); sync.now(); }), btn('Copy connection code', () => copy(sync.codeFor(c), 'Connection code copied'), { class: 'primary' }))); return; }
+  try { scriptText ||= await (await fetch('Code.gs.txt')).text(); } catch { return toast('Connect to the internet to set up sync.'); }
+  key ||= [...crypto.getRandomValues(new Uint8Array(24))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const err = el('p', { class: 'err', role: 'alert' }), join = async (conf, b) => { err.textContent = ''; b.disabled = true; try { await sync.connect(conf); d.close(); toast('Connected to Google Drive'); } catch (e) { err.textContent = e instanceof TypeError || e instanceof SyntaxError || e.name === 'AbortError' ? 'No answer from that address. Check that "Who has access" is set to Anyone, then try again.' : e.message; err.scrollIntoView({ block: 'nearest' }); } b.disabled = false; };
+  const code = el('input', { type: 'text', placeholder: 'CF1…', 'aria-label': 'Connection code', autocapitalize: 'off', autocomplete: 'off' }), url = el('input', { type: 'text', inputMode: 'url', placeholder: 'https://script.google.com/macros/s/…/exec', 'aria-label': 'Web app URL', autocapitalize: 'off' });
+  const b1 = btn('Connect', () => { const v = sync.parseCode(code.value); v ? join(v, b1) : err.textContent = 'That code is incomplete. Copy it again from the other device.'; }, { class: 'primary' }), b2 = btn('Connect', () => { const u = url.value.trim(); sync.goodUrl(u) ? join({ url: u, key }, b2) : err.textContent = 'The address should start with https://script.google.com/macros/s/ and end with /exec.'; }, { class: 'primary' });
+  const d = sheet('Google Drive sync', el('p', {}, 'Each person connects their own Google account, so everyone keeps a separate collection.'), err, el('h3', {}, 'Already set up on your other device?'), el('p', {}, 'Paste your connection code from that device.'), el('div', { class: 'row' }, code, b1), el('h3', {}, 'First time (easiest on a computer)'),
+    el('ol', {}, el('li', {}, btn('Copy the script', () => copy(scriptText.replace('__KEY__', key), 'Script copied'))), el('li', {}, 'Open ', el('a', { href: 'https://script.google.com/home/projects/create', target: '_blank', rel: 'noopener' }, 'a new Google script'), ', signed in as the person whose cards these are. Delete what is there, paste, and save.'), el('li', {}, 'Choose Deploy, New deployment, then the gear and Web app.'), el('li', {}, 'Set "Execute as" to Me and "Who has access" to Anyone, then Deploy.'), el('li', {}, 'Choose Authorize access and pick the account. Google warns that the app is unverified, because it is your own script. Choose Advanced, then Go to it, then Allow.'), el('li', {}, 'Copy the Web app URL and paste it here.')), el('div', { class: 'row' }, url, b2));
+}
+
+// ---------- start ----------
+const refreshSoon = () => { clearTimeout(rt); rt = setTimeout(() => { if (openId) bk?.redraw?.(); else if (!main.contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) draw(); }, 30); };
+let rt; inv.bus.addEventListener('change', refreshSoon); db.bus.addEventListener('prices', () => { if (!picked && !moving && !checking && !document.querySelector('dialog[open]')) refreshSoon(); });
+await Promise.all([inv.init(), cat.loadPrices()]); deal = { ...blank(), ...await db.kvGet('trade') };
+go('binders'); sync.init(); navigator.storage?.persist?.(); document.body.dataset.ready = 1;
+cat.ready().then(async () => {
+  if (openId) bk.redraw(); const old = [...new Set(inv.alive().map(c => c.cid).filter(Boolean))]; old.forEach(i => cat.details(i));
+  const k = await cat.news(learn, s => toast(s)); if (k) toast(`Learned ${n(k, 'new set')}. You can scan those cards now.`);
+}).catch(() => {});
+if ('serviceWorker' in navigator && !/^(localhost|127)/.test(location.hostname) || new URLSearchParams(location.search).has('sw')) {
+  const had = !!navigator.serviceWorker.controller, reg = await navigator.serviceWorker.register('sw.js').catch(() => null);
+  const offer = w => toast('A new version of Cardfolio is ready', 'Update', () => { navigator.serviceWorker.addEventListener('controllerchange', () => location.reload()); w.postMessage('go'); }, 60000);
+  if (reg?.waiting && had) offer(reg.waiting);
+  reg?.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed' && had) offer(w); }); });
+  let looked = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden || !reg) return; if (reg.waiting) offer(reg.waiting); else if (Date.now() - looked > 6e4) { looked = Date.now(); reg.update().catch(() => {}); } });
+}
