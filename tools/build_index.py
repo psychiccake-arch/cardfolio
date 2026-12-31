@@ -69,5 +69,7 @@ if __name__ == '__main__':
             s1 = [x['top'][0][1] for x in r]; name = lambda i: pic[i][3]
             hit = [x['top'][0][0] == x['n'] for x in r]; nm = [name(x['top'][0][0]) == name(x['n']) for x in r]; t6 = [any(a[0] == x['n'] for a in x['top'][:6]) for x in r]
             print(f"hard {hard}: exact {np.mean(hit):.3f} right pokemon {np.mean(nm):.3f} exact in top 6 {np.mean(t6):.3f} ms {np.mean([x['ms'] for x in r]):.0f}")
-            other = [max([s for a, s in x['top'] if name(a) != name(x['n'])] or [0]) for x in r]; print('  best other pokemon', np.percentile(other, [50, 95, 99, 100]).round(3), 'not a card', np.percentile([x['junk'] for x in r], [50, 95, 99, 100]).round(3), flush=True)
+            other = [max([s for a, s in x['top'] if name(a) != name(x['n'])] or [0]) for x in r]; print('  best other pokemon', np.percentile(other, [50, 95, 99, 100]).round(3), 'not a card', np.percentile([x['junk'][0][1] for x in r], [50, 95, 99, 100]).round(3), flush=True)
+            lead = lambda t: t[0][1] - max([s for a, s in t if name(a) != name(t[0][0])] or [0])
+            for lo, m in ((.7, 0), (.6, .1), (.6, .15), (.55, .15), (.55, .2)): good = lambda t: t[0][1] >= .7 or (t[0][1] >= lo and lead(t) >= m); print(f"  accept {lo} lead {m}: cards {np.mean([good(x['top']) for x in r]):.3f} wrong {np.mean([good(x['top']) and name(x['top'][0][0]) != name(x['n']) for x in r]):.4f} not a card {np.mean([good(x['junk']) for x in r]):.4f}")
             print('  score right', np.percentile([s for s, h in zip(s1, nm) if h], [1, 5, 25, 50]).round(3), 'score wrong', np.percentile([s for s, h in zip(s1, nm) if not h] or [0], [50, 95, 100]).round(3))

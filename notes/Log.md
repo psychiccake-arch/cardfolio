@@ -1,4 +1,10 @@
 # Log
+## December 31, 2026, first try with real cards
+- Scanning stopped after three cards. Found two causes: Undo left the scanner ignoring that card, and nothing restarted the camera when the phone interrupted it. Both fixed, and the scanner now also recovers if matching gets stuck.
+- The message after adding a card covered the Add button, with Undo right on top of it. Messages in the scanner now show at the top.
+- Added **Add one more** for second copies.
+- Real cards are harder than pretend ones, so the scanner now accepts a weaker match when it is far ahead of every other Pokémon.
+
 ## December 31, 2026
 - Started Cardfolio, to replace Holodex. The problem to fix: a forgotten trade put the whole collection out of order.
 - Decided: each person uses their own Google Drive, public repo with GitHub Pages, the name Cardfolio.

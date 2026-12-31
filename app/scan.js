@@ -5,7 +5,7 @@ import * as cat from './catalog.js';
 import * as cam from './camera.js';
 import { cardPic, line, n, finder, withVersion, takeOutSheet } from './sheets.js';
 export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = {}) {
-  let c = null, cur = null, ver = null, last = '', none = 0, lastCid = '', auto = false, holdOff = false, working = false, count = 0, nextSlot = slot;
+  let c = null, cur = null, ver = null, last = '', none = 0, lastCid = '', auto = false, holdOff = false, working = false, count = 0, nextSlot = slot, added = null, blind = 0;
   bid ??= localStorage.getItem('scanbinder') ?? inv.binderList()[0]?.id ?? ''; if (bid && !inv.binder(bid)) bid = '';
   const video = el('video', { muted: true, playsInline: true, autoplay: true }), guide = el('div', { class: 'guide' }, el('i'), el('i'), el('i'), el('i')), tip = el('p', { class: 'tip', role: 'status' }, 'Starting the camera…'), panel = el('div', { class: 'found' }), stage = el('div', { class: 'cam' }, video, guide, tip);
   const modes = el('div', { class: 'seg modes' }), lamp = btn('Light', () => { lamp.classList.toggle('lit'); c.light(lamp.classList.contains('lit')).catch(() => {}); }, { icon: 'light', class: 'glass' }); lamp.hidden = true;
@@ -13,7 +13,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
   const fillWhere = () => where.replaceChildren(...inv.binderList().map(b => el('option', { value: b.id, selected: b.id === bid }, b.n)), el('option', { value: '', selected: !bid }, 'Loose cards'));
   const buzz = () => { navigator.vibrate?.(40); guide.classList.remove('hit'); void guide.offsetWidth; guide.classList.add('hit'); };
   const say = s => { if (tip.textContent !== s) tip.textContent = s; };
-  const idle = () => { cur = null; last = ''; panel.replaceChildren(el('div', { class: 'row' }, el('p', { class: 'grow' }, count ? `${n(count, 'card')} ${mode === 'out' ? 'taken out' : 'added'} so far.` : mode === 'out' ? 'Show the card you are taking out.' : 'Hold one card inside the frame.'), btn('Type a name', byName))); };
+  const idle = () => { cur = null; last = ''; panel.replaceChildren(count && added && mode === 'add' && !pick ? el('div', { class: 'row again' }, el('small', { class: 'grow' }, `Added ${added.n}`), btn('Add one more', () => put(added))) : '', el('div', { class: 'row' }, el('p', { class: 'grow' }, count ? `${n(count, 'card')} ${mode === 'out' ? 'taken out' : 'added'} so far.` : mode === 'out' ? 'Show the card you are taking out.' : 'Hold one card inside the frame.'), btn('Type a name', byName))); };
   async function byName() { const x = await finder('Find a card', mode === 'add' ? { hand: async i => { await put(i); } } : {}); if (x) { holdOff = lastCid || true; show(x, [], false); } }
   const setMode = m => { mode = m; auto = false; nextSlot = null; drawModes(); if (cur) { const x = cur; last = ''; show(x.card, x.near, x.twin); } else idle(); };
   const drawModes = () => { modes.hidden = !!pick; modes.replaceChildren(...[['add', 'Add'], ['out', 'Take out'], ['look', 'Look up']].map(([k, l]) => btn(l, () => setMode(k), { on: mode === k }))); };
@@ -23,7 +23,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
     try {
       const x = await withVersion(info);
       if (pick) { pick(x); toast(`${x.n} added to the trade`); }
-      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because its pocket in ${b.n} is filled or it is not in that set` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; }, 7000); }
+      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = x; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because its pocket in ${b.n} is filled or it is not in that set` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
       count++; buzz(); c?.forget(); holdOff = lastCid || true; panel.classList.add('ok'); setTimeout(() => panel.classList.remove('ok'), 500); idle();
     } catch { toast("That didn't save. The device may be out of space."); } finally { working = false; }
   }
@@ -39,10 +39,10 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
     panel.replaceChildren(el('div', { class: 'row top' }, cardPic(info), el('div', { class: 'grow' }, el('b', { class: 'nm' }, card.n), el('small', {}, line(info)), price, have.length && mode !== 'out' ? el('small', { class: 'have' }, `You have ${have.length}: ${inv.where(have[0])}`) : mode === 'look' ? el('small', { class: 'have' }, "You don't have this one") : ''), mode !== 'out' && act), vs, mode === 'out' ? act : '',
       others.length ? el('details', { class: 'others', open: twin }, el('summary', {}, twin ? 'This picture is on more than one card. Check the number:' : 'Not the right card?'), el('div', { class: 'strip' }, others.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { holdOff = lastCid || true; last = ''; show(o, rest.filter(x => x !== o), false); } }, cardPic(cat.info(o)), el('small', {}, `${o.sn} #${o.no}`))), btn('Type a name', byName))) : el('div', { class: 'others' }, btn('Not right? Type a name', byName, { class: 'flat' })));
   }
-  function seen(m) {
+  function seen(m, score) {
     if (working || document.querySelector('dialog.sheet[open]')) return;
-    if (!m) { none ||= Date.now(); if (Date.now() - none > 700) { lastCid = ''; holdOff = false; guide.classList.remove('on'); say(cur ? 'Next card when you are ready' : 'Fit one card inside the frame'); } return; }
-    none = 0; lastCid = m.card.cid; guide.classList.add('on');
+    if (!m) { none ||= Date.now(); if (Date.now() - none > 700) { lastCid = ''; holdOff = false; guide.classList.remove('on'); blind ||= Date.now(); say(score > .6 ? 'Almost. Hold still and tilt it away from the light' : Date.now() - blind > 6000 ? 'Fill the frame with one card, or tap Type a name' : cur ? 'Next card when you are ready' : 'Fit one card inside the frame'); } return; }
+    none = blind = 0; lastCid = m.card.cid; guide.classList.add('on');
     if (holdOff) { if (m.card.cid === holdOff || holdOff === true) { holdOff = lastCid; return say('Got it. Show the next card'); } holdOff = false; }
     show(m.card, m.near, m.twin); say(m.card.n);
     if (auto && m.steady && mode === 'add') { if (m.twin) return say('Pick which printing it is'); put({ ...cat.info(m.card), v: ver }); }
@@ -52,7 +52,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
   const dest = d.querySelector('.dest'), sync = () => { dest.hidden = mode !== 'add' || !!pick; }; const mo = new MutationObserver(sync); mo.observe(modes, { childList: true });
   d.addEventListener('close', () => { mo.disconnect(); c?.stop(); d.dataset.gone = 1; d.remove(); done?.(count); });
   document.body.append(d); d.showModal(); fillWhere(); drawModes(); sync(); idle();
-  cam.start(video, stage, guide, seen).then(x => { if (d.dataset.gone) return x.stop(); c = x; lamp.hidden = !x.canLight; say('Fit one card inside the frame'); }).catch(e => {
+  cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; lamp.hidden = !x.canLight; say('Fit one card inside the frame'); }).catch(e => {
     say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then open the scanner again.' : e.name === 'NotFoundError' ? 'No camera found on this device. You can still type a name.' : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it, then open the scanner again.' : "The scanner couldn't start. Check your internet, then try again."); });
   return d;
 }
