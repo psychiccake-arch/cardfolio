@@ -25,7 +25,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
     try {
       const { id: _, ...x } = await withVersion(info); if (cond.value && !pick) x.q = cond.value;
       if (pick) { pick(x); toast(`${x.n} added to the trade`); }
-      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = { ...x, id: m.id }; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because its pocket in ${b.n} is filled or it is not in that set` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
+      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = { ...x, id: m.id }; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because it has no pocket in ${b.n}` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
       count++; buzz(); c?.forget(); holdOff = lastCid || true; panel.classList.add('ok'); setTimeout(() => panel.classList.remove('ok'), 500); idle();
     } catch { toast("That didn't save. The device may be out of space."); } finally { working = false; }
   }

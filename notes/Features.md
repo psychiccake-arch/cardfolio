@@ -14,6 +14,9 @@
 - Cover studio: pen, marker, neon, glitter and eraser, words in 5 fonts, 16 stickers, photos and card art, 12 patterns
 - "Complete a set" binders with a place for every card in the set, faint until you own it
 - Hold a card to lift it, then tap a pocket to move or swap
+- Total value under each binder and at the top when it is open
+- Doubles share one pocket with a number on it. Tap to see every copy, each with its own version, condition and value
+- Organize a binder A to Z, by set, by value or by age, and switch back any time
 
 **Never losing track**
 - Taking a card out leaves its pocket empty. Nothing shifts, and a faint picture shows what was there and why it left

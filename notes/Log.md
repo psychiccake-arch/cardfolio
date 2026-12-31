@@ -1,4 +1,9 @@
 # Log
+## December 31, 2026, binder totals, doubles and organizing
+- Total value on the shelf and at the top of each binder.
+- Doubles share one pocket. Binders that already had doubles in separate pockets offer once to put them together.
+- Organize: A to Z, set and number, value or age, with a way back to your own order.
+
 ## December 31, 2026, condition check
 - Added an optional condition check: show the back of the card, answer one question about the surface, get a suggested condition. Also a condition for a whole stack in the scanner, and professional grades.
 - Tested on a drawn back and one real card back picture with pretend wear. Still to do: try it on real worn cards and adjust the cutoffs in `app/grade.js`.

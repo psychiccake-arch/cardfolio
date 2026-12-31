@@ -19,7 +19,9 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 ## Data rules
 - Docs: `b_all` binders, `c_0`..`c_f` cards by first letter of id, `h_YYYY-MM` history, `a_*` pictures. All but pictures are `{ items: {} }`, and merging keeps the newest of each item by `u`.
 - A physical card is one record. Taking it out sets `st: 'out'` and keeps its binder `b` and pocket `s`. `d: 1` is only for undoing an add.
-- Pockets never shift. Only Sort and making a binder smaller may move cards the owner did not touch.
+- Pockets never shift. Only making a binder smaller, or the owner choosing to gather or spread doubles, may move cards they did not touch.
+- A pocket can hold several copies of one card. `pockets()` is what is saved, `stacks()` is what is shown. `order` on a binder only changes `stacks()`: never write shown positions back to `s`.
+- Use `seater()` to pick pockets for cards going into a binder.
 - Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
 - Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.
 - Changing `features()` in `match.js` means rebuilding `app/data`, and sets learned on devices (`learned` in kv) stop matching. Clear them if you do.

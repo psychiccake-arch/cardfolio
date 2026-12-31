@@ -4,13 +4,16 @@
 //           b binder, s pocket, at added, st 'in'|'out', out: { why, at, who, trade } , u }
 import * as db from './store.js';
 import { now, uid } from './merge.js';
+import { price } from './catalog.js';
 export const cards = new Map(), binders = new Map(), events = new Map();
 export const bus = new EventTarget();
-const changed = () => bus.dispatchEvent(new Event('change'));
+// Worked-out pocket lists are kept until something changes.
+const memo = new Map(), once = (k, f) => { if (!memo.has(k)) memo.set(k, f()); return memo.get(k); };
+const changed = () => { memo.clear(); bus.dispatchEvent(new Event('change')); }; db.bus.addEventListener('prices', () => memo.clear());
 const put = (map, it) => { const o = map.get(it.id); if (!o || o.u <= it.u) map.set(it.id, it); };
 const mapOf = name => name[0] === 'b' ? binders : name[0] === 'c' ? cards : name[0] === 'h' ? events : null;
 const take = (name, data) => { const m = mapOf(name); if (m) for (const it of Object.values(data.items || {})) put(m, it); };
-export async function init() { for (const r of await db.loadAll()) take(r.name, r.data); }
+export async function init() { for (const r of await db.loadAll()) take(r.name, r.data); memo.clear(); }
 db.bus.addEventListener('remote', e => { take(e.detail.name, e.detail.data); changed(); });
 // Another tab on this device saved something.
 const tell = new BroadcastChannel('cardfolio'); tell.onmessage = async () => { await init(); changed(); };
@@ -20,7 +23,7 @@ const docOf = (map, it) => map === cards ? 'c_' + it.id[0] : map === binders ? '
 async function commit(list) {
   const docs = new Map(), done = [];
   for (const [map, it] of list) { const x = { ...it, u: now(it.u || 0) }, n = docOf(map, x); if (!docs.has(n)) docs.set(n, { items: {} }); docs.get(n).items[x.id] = x; done.push([map, x]); }
-  await db.saveMany([...docs]); for (const [m, x] of done) m.set(x.id, x);
+  await db.saveMany([...docs]); for (const [m, x] of done) m.set(x.id, x); memo.clear();
   tell.postMessage(1); changed();
 }
 const event = (kind, ids, more = {}) => [events, { id: uid(), kind, ids, at: Date.now(), ...more }];
@@ -32,34 +35,50 @@ export const binderList = () => [...binders.values()].filter(b => !b.d).sort((a,
 export const binder = id => { const b = binders.get(id); return b && !b.d ? b : null; };
 export const history = () => [...events.values()].filter(e => !e.d).sort((a, b) => b.at - a.at);
 
-// Which card is in which pocket. If two devices filled the same pocket while apart,
-// the first card keeps it and the other waits in the loose pile.
-export function layout(bid) {
-  const slots = new Map(), b = binder(bid), max = b ? b.pages * b.grid[0] * b.grid[1] : 0;
-  for (const c of alive().filter(c => c.b === bid && c.s != null).sort((a, z) => a.u - z.u || (a.id < z.id ? -1 : 1))) if (c.s < max && !slots.has(c.s)) slots.set(c.s, c);
-  return slots;
-}
+export const BY = { 'Name': (a, b) => a.n.localeCompare(b.n), 'Set and number': (a, b) => (a.sn || '').localeCompare(b.sn || '') || (parseInt(a.no) || 0) - (parseInt(b.no) || 0), 'Value, highest first': (a, b) => (price(b) || 0) - (price(a) || 0), 'Oldest first': (a, b) => a.at - b.at };
+// Doubles are copies of one card. They can share a pocket.
+export const sameKey = c => c.cid || `${c.n}|${c.sn}|${c.no}`.toLowerCase();
+const twinKey = c => sameKey(c) + '|' + (c.v || '');
+// Pocket -> the cards really in it, top card first. If two devices put different cards in one pocket
+// while apart, the first keeps it and the other waits in the loose pile.
+export const pockets = bid => once('p' + bid, () => {
+  const m = new Map(), b = binder(bid), max = b ? b.pages * pocketsOf(b) : 0;
+  for (const c of alive().filter(c => c.b === bid && c.s != null).sort((a, z) => a.u - z.u || (a.id < z.id ? -1 : 1))) { if (c.s >= max) continue; const l = m.get(c.s); if (!l) m.set(c.s, [c]); else if (sameKey(l[0]) === sameKey(c)) l.push(c); }
+  for (const l of m.values()) l.sort((a, z) => a.at - z.at || (a.id < z.id ? -1 : 1)); return m;
+});
+// Pocket -> cards as shown. A sorted binder is only a view: the real pockets stay saved underneath,
+// so switching back to your own order puts everything where it was.
+export const stacks = bid => once('s' + bid, () => {
+  const b = binder(bid), m = pockets(bid); if (!b?.order || b.want || !BY[b.order]) return m;
+  return new Map([...m.values()].sort((x, y) => BY[b.order](x[0], y[0]) || BY.Name(x[0], y[0]) || BY['Set and number'](x[0], y[0]) || x[0].at - y[0].at).map((l, i) => [i, l]));
+});
+export const layout = bid => new Map([...stacks(bid)].map(([s, l]) => [s, l[0]]));
+export const inBinder = bid => [...pockets(bid).values()].flat();
+const spots = bid => once('w' + bid, () => { const m = new Map(); for (const [s, l] of stacks(bid)) for (const c of l) m.set(c.id, s); return m; });
 export function loose() {
-  const seated = new Set(); for (const b of binderList()) for (const c of layout(b.id).values()) seated.add(c.id);
+  const seated = new Set(); for (const b of binderList()) for (const c of inBinder(b.id)) seated.add(c.id);
   return alive().filter(c => !seated.has(c.id)).sort((a, b) => b.at - a.at);
 }
-export function ghosts(bid) { const m = new Map(); for (const c of gone()) if (c.b === bid && c.s != null && !m.has(c.s) && !c.out.hide) m.set(c.s, c); return m; }
+export function ghosts(bid) { const m = new Map(); if (binder(bid)?.order) return m; for (const c of gone()) if (c.b === bid && c.s != null && !m.has(c.s) && !c.out.hide) m.set(c.s, c); return m; }
 export const pocketsOf = b => b.grid[0] * b.grid[1];
-export const where = c => { const b = binder(c.b); return b && layout(b.id).get(c.s)?.id === c.id ? `${b.n}, page ${Math.floor(c.s / pocketsOf(b)) + 1}, pocket ${c.s % pocketsOf(b) + 1}` : 'Loose cards'; };
-export function freePocket(bid, cid, taken = new Set()) {
-  const b = binder(bid); if (!b) return null;
-  const l = layout(bid), g = ghosts(bid), size = b.pages * pocketsOf(b);
-  if (b.want) { const i = b.want.findIndex((w, i) => w[0] === cid && !l.has(i) && !taken.has(i)); return i < 0 ? null : i; }
-  // Leave pockets that a traded card came from alone while there is other room.
-  for (const skip of [true, false]) for (let i = 0; i < size; i++) if (!l.has(i) && !taken.has(i) && !(skip && g.has(i))) return i;
-  return null;
+export const where = c => { const b = binder(c.b), s = b && spots(b.id).get(c.id); return s != null ? `${b.n}, page ${Math.floor(s / pocketsOf(b)) + 1}, pocket ${s % pocketsOf(b) + 1}` : 'Loose cards'; };
+// Hands out pockets for one or more cards going into a binder, remembering the ones it gave.
+export function seater(bid) {
+  const b = binder(bid), gave = new Map(); if (!b) return () => null;
+  const l = pockets(bid), g = new Map(gone().filter(c => c.b === bid && c.s != null && !c.out.hide).map(c => [c.s, c])), size = b.pages * pocketsOf(b), stack = b.want || b.stack !== false;
+  const free = s => !l.has(s) && !gave.has(s), fits = (s, c) => s < size && (free(s) || stack && sameKey((l.get(s) || [gave.get(s)])[0]) === sameKey(c));
+  return (c, prefer) => {
+    const take = s => { if (!gave.has(s)) gave.set(s, c); return s; }; if (prefer != null && fits(prefer, c)) return take(prefer);
+    if (b.want) { const i = b.want.findIndex(w => w[0] === c.cid); return i < 0 || !fits(i, c) ? null : take(i); }
+    if (stack) { for (const [s, x] of l) if (x.some(y => twinKey(y) === twinKey(c))) return s; for (const [s, x] of gave) if (twinKey(x) === twinKey(c)) return s; }
+    // Leave pockets that a traded card came from alone while there is other room.
+    for (const skip of [true, false]) for (let i = 0; i < size; i++) if (free(i) && !(skip && g.has(i))) return take(i);
+    return null;
+  };
 }
 
 export async function add(infos, bid, slot) {
-  const taken = new Set(), made = infos.map((x, i) => {
-    let s = i === 0 && slot != null ? slot : freePocket(bid, x.cid, taken); if (s != null) taken.add(s);
-    return { ...x, id: uid(), at: Date.now(), st: 'in', b: s == null ? '' : bid, s };
-  });
+  const seat = seater(bid), made = infos.map((x, i) => { const s = seat(x, i === 0 ? slot : null); return { ...x, id: uid(), at: Date.now(), st: 'in', b: s == null ? '' : bid, s }; });
   await commit([...made.map(c => [cards, c]), event('add', made.map(c => c.id))]); return made;
 }
 export async function takeOut(ids, why, more = {}) {
@@ -67,23 +86,21 @@ export async function takeOut(ids, why, more = {}) {
   await commit([...ids.map(i => [cards, { ...cards.get(i), st: 'out', out: { why, at, ...more } }]), event('out', ids, { why, ...more })]);
 }
 export async function putBack(ids) {
-  const taken = new Map();
+  const seats = new Map();
   await commit([...ids.map(i => {
-    const c = cards.get(i), l = c.b && binder(c.b) ? layout(c.b) : null, t = taken.get(c.b) || new Set(); taken.set(c.b, t);
-    let s = c.s; if (l && (s == null || l.has(s) || t.has(s))) s = freePocket(c.b, c.cid, t); if (s != null) t.add(s);
-    const { out, ...rest } = c; return [cards, { ...rest, st: 'in', b: l && s != null ? c.b : '', s: l ? s : null }];
+    const { out, ...c } = cards.get(i); if (!seats.has(c.b)) seats.set(c.b, seater(c.b)); const s = seats.get(c.b)(c, c.s); return [cards, { ...c, st: 'in', b: s == null ? '' : c.b, s }];
   }), event('back', ids)]);
 }
 export async function trade({ outIds, ins, who, note, bid }) {
-  const id = uid(), at = Date.now(), taken = new Set();
-  const made = ins.map(x => { const s = freePocket(bid, x.cid, taken); if (s != null) taken.add(s); return { ...x, id: uid(), at, st: 'in', b: s == null ? '' : bid, s, from: { who, trade: id } }; });
+  const id = uid(), at = Date.now(), seat = seater(bid);
+  const made = ins.map(x => { const s = seat(x); return { ...x, id: uid(), at, st: 'in', b: s == null ? '' : bid, s, from: { who, trade: id } }; });
   await commit([...outIds.map(i => [cards, { ...cards.get(i), st: 'out', out: { why: 'Traded', at, who, trade: id } }]), ...made.map(c => [cards, c]), [events, { id, kind: 'trade', ids: outIds, got: made.map(c => c.id), who, note, at }]]);
 }
 // Undoes an entry in the history. The entry stays, marked as undone.
 export async function undo(eid) {
   const e = events.get(eid); if (!e || e.undone) return;
   const list = [[events, { ...e, undone: Date.now() }]], used = new Map();
-  const back = i => { const c = cards.get(i); if (!c || c.st !== 'out') return; const l = binder(c.b) && layout(c.b), t = used.get(c.b) || new Set(); used.set(c.b, t); const s = l && c.s != null && !l.has(c.s) && !t.has(c.s) ? c.s : null; if (s != null) t.add(s); const { out, ...r } = c; list.push([cards, { ...r, st: 'in', b: s == null ? '' : c.b, s }]); };
+  const back = i => { const c = cards.get(i); if (!c || c.st !== 'out') return; if (!used.has(c.b)) used.set(c.b, seater(c.b)); const s = used.get(c.b)(c, c.s); const { out, ...r } = c; list.push([cards, { ...r, st: 'in', b: s == null ? '' : c.b, s }]); };
   const drop = i => { const c = cards.get(i); if (c) list.push([cards, { ...c, d: 1 }]); };
   if (e.kind === 'add') e.ids.forEach(drop);
   if (e.kind === 'out') e.ids.forEach(back);
@@ -93,20 +110,39 @@ export async function undo(eid) {
 }
 export const canUndo = e => !e.undone && e.kind !== 'check';
 export const edit = (id, ch) => commit([[cards, { ...cards.get(id), ...ch }]]);
-// Moves a card to a pocket. A card already there swaps places with it.
-export async function move(id, bid, s) {
-  const c = cards.get(id), there = bid ? layout(bid).get(s) : null, seated = c.b && layout(c.b).get(c.s)?.id === id;
-  const list = [[cards, { ...c, b: bid || '', s: bid ? s : null }]];
-  if (there && there.id !== id) list.push([cards, { ...there, b: seated ? c.b : '', s: seated ? c.s : null }]);
-  await commit(list);
+// Moves cards (one, or a whole stack) to a pocket. What is there swaps places with them.
+// Says false if it can't: part of a stack can't swap with a different card.
+export async function move(ids, bid, s) {
+  ids = [ids].flat(); const first = cards.get(ids[0]), list = ids.map(i => [cards, { ...cards.get(i), b: bid || '', s: bid ? s : null }]);
+  const there = (bid && pockets(bid).get(s) || []).filter(c => !ids.includes(c.id));
+  if (there.length && sameKey(there[0]) !== sameKey(first)) {
+    const from = first.b && pockets(first.b).get(first.s), seated = from?.some(c => c.id === first.id); if (seated && from.some(c => !ids.includes(c.id))) return false;
+    list.push(...there.map(c => [cards, { ...c, b: seated ? first.b : '', s: seated ? first.s : null }]));
+  }
+  await commit(list); return true;
 }
-export async function sortBinder(bid, cmp) { const l = [...layout(bid).values()].sort(cmp); await commit(l.map((c, i) => [cards, { ...c, s: i }])); }
+// Puts cards into the next good pockets. Returns the ones that found no room.
+export async function moveIn(ids, bid) {
+  const seat = seater(bid), here = new Set(inBinder(bid).map(c => c.id)), stuck = [], list = [];
+  for (const i of ids) { if (here.has(i)) continue; const c = cards.get(i), s = seat(c); s == null ? stuck.push(i) : list.push([cards, { ...c, b: bid, s }]); }
+  if (list.length) await commit(list); return stuck;
+}
+// Doubles sitting in separate pockets: [[first, others...], ...]
+export function apart(bid) { const m = new Map(); for (const [s, l] of [...pockets(bid)].sort((a, b) => a[0] - b[0])) { const k = twinKey(l[0]); m.set(k, [...(m.get(k) || []), [s, l]]); } return [...m.values()].filter(x => x.length > 1); }
+// Brings doubles into one pocket, or spreads them out again. Returns how to undo it.
+export async function gather(bid, on) {
+  const list = [], b = binder(bid);
+  if (on) for (const [[s], ...rest] of apart(bid)) for (const [, l] of rest) for (const c of l) list.push([cards, { ...c, s }]);
+  const was = inBinder(bid).map(c => [c.id, c.s]); await commit([[binders, { ...b, stack: on }], ...list]);
+  if (!on) { const seat = seater(bid), l = []; for (const x of [...pockets(bid).values()]) for (const c of x.slice(1)) { const s = seat(c); if (s != null) l.push([cards, { ...c, s }]); } if (l.length) await commit(l); }
+  return () => commit([[binders, { ...binder(bid), stack: !on }], ...was.filter(([i, s]) => cards.get(i)?.st === 'in' && cards.get(i).b === bid && cards.get(i).s !== s).map(([i, s]) => [cards, { ...cards.get(i), s }])]);
+}
 export async function saveBinder(b) {
   const it = b.id ? b : { ...b, id: uid(), o: Date.now(), at: Date.now() }, old = binders.get(it.id), list = [[binders, it]];
   // Different pocket pages: keep the cards in the same order without gaps opening past the end.
   if (old && !it.want && it.pages * pocketsOf(it) < old.pages * pocketsOf(old)) {
-    const max = it.pages * pocketsOf(it), l = layout(it.id); let free = 0;
-    for (const [s, c] of [...l].sort((a, z) => a[0] - z[0])) if (s >= max) { while (l.has(free)) free++; if (free < max) { l.set(free, c); list.push([cards, { ...c, s: free }]); } }
+    const max = it.pages * pocketsOf(it), l = new Map(pockets(it.id)); let free = 0;
+    for (const [s, x] of [...l].sort((a, z) => a[0] - z[0])) if (s >= max) { while (l.has(free)) free++; if (free < max) { l.set(free, x); for (const c of x) list.push([cards, { ...c, s: free }]); } }
   }
   await commit(list); return it.id;
 }

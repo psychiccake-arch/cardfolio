@@ -5,6 +5,10 @@
 
 **Pockets never shift.** This is the fix for the Holodex problem. A card has a fixed pocket, and taking it out leaves a gap instead of moving everything after it.
 
+**Organizing is a view.** Sorting a binder A to Z does not touch the saved pockets, so it can always be switched off. This replaced the old Sort, which moved the cards for good.
+
+**Doubles share a pocket.** Same card and same version go together. A reverse holo gets its own pocket, except in set binders, where each card has only one place. Each copy is still its own record.
+
 **Cards are never deleted, only marked as out.** That way a forgotten trade can be traced and put back.
 
 **Matching happens on the phone.** No picture is sent anywhere, it is free, and it works offline. See [[Recognition]].
