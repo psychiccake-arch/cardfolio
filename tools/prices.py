@@ -17,6 +17,7 @@ def groups(cat):
     for g in get(f'{cat}/groups'): yield g, get(f"{cat}/{g['groupId']}/products"), get(f"{cat}/{g['groupId']}/prices")
 KIND = {'Normal': 0, 'Unlimited': 0, 'Reverse Holofoil': 1, 'Holofoil': 2, 'Unlimited Holofoil': 2, '1st Edition': 3, '1st Edition Holofoil': 3}  # same order as VERSIONS in catalog.js
 SPECIAL = {2282, 2374, 1840, 1938, 22880, 1663}  # cards that look like a normal one but carry a stamp or another border or back
+LOOSE = {(2374, 'ancientmew'): ('miscp', '001')}  # cards kept among all sorts of things, which no set matches
 # Sets whose names in the list are too garbled to recognize. Cards are still checked by number.
 KNOWN = {'Base Expansion Pack': 'E1', 'The Town on No Map': 'E2', 'Wind from the Sea': 'E3', 'Split Earth': 'E4', 'Mysterious Mountains': 'E5', 'Gold, Silver, to a New World...': 'neo1', 'Crossing the Ruins...': 'neo2', 'Awakening Legends': 'neo3', 'Darkness, and to Light...': 'neo4', 'Pokemon VS': 'VS1', 'Pokemon Web': 'web1',
   'Flight of Legends': 'PCG1', 'Clash of the Blue Sky': 'PCG2', 'Rocket Gang Strikes Back': 'PCG3', 'Golden Sky, Silvery Ocean': 'PCG4', 'Mirage Forest': 'PCG5', 'Holon Research Tower': 'PCG6', 'Holon Phantom': 'PCG7', 'Miracle Crystal': 'PCG8', 'Offense and Defense of the Furthest Ends': 'PCG9', 'SV9: Battle Partners': 'SV9', 'SV9a: Heat Wave Arena': 'SV9a', "Leaders' Stadium": 'PMCG5', 'Challenge from the Darkness': 'PMCG6', 'CoroCoro Promotional Cards': 'promo-old', 'Southern Island': 'si'}
@@ -76,6 +77,11 @@ def match(cat, sets, out, more):
         for k, (c, n, _) in num.items(): full[(k, s[4])].append((s[0], c, n))
     for g, l in special:
         for no, name, p in l:
+            to = LOOSE.get((g['groupId'], key(name)))
+            if to and to[0] in {s[0] for s in sets}:
+                if label(name): more.setdefault(to[0], {}).setdefault(to[1], {})[label(name)] = max(p.values(), key=abs)
+                else: out.setdefault(to[0], {})[to[1]] = [p.get(k, 0) for k in range(max(p) + 1)]
+                continue
             if '/' not in no and g['groupId'] != 1663: continue
             tot = number(no.split('/')[1]) if '/' in no else '102'
             for s, c, n in full.get((number(no), int(tot) if tot.isdigit() else 0), []):

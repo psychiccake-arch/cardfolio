@@ -1,4 +1,10 @@
 # Log
+## December 31, 2026, Ancient Mew
+- It was listed without a picture, so the camera could not know it and it had no price. It now has both, updated daily, and the first Japanese print has its own price under Special print.
+- Its foil comes in two kinds, dark and rainbow, which look like different cards to the scanner. A US card can now have more than one look (`promos.json`, `lang: en`).
+- It is printed in made-up letters everywhere, so no language is read or offered for it.
+- Known weak spot, older than this change: with four browsers at once, the `slab` test sometimes misreads a digit on the PSA label or takes too long (1 of 10 runs before, 3 of 10 after, same failures). Run alone it passes.
+
 ## December 31, 2026, older Japanese cards, daily prices, offline mode
 - A Japanese Southern Islands Mew showed as the English card. The Japanese list had no pictures before Sword & Shield. Scrydex has them from 1996 on, so about 13,000 Japanese cards gained one (`tools/fetch_ja_more.py`).
 - When only one language of a picture is known, the text is now checked too. One tap in the scanner switches between English, Japanese and Chinese, and saved cards have a Language choice.

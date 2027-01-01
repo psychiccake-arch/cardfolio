@@ -36,7 +36,7 @@ def one(kv):
     open(p + '.t', 'wb').write(b); os.replace(p + '.t', p); return kv[0]
 # Promo sets the list above does not have. Scrydex numbers them the same way as TCGdex, and answers one
 # and the same stand-in picture for cards it has none of, so a picture seen twice is thrown away.
-more = {c['id']: f"https://images.scrydex.com/pokemon/{k}-{num(c['localId'])}/small" for k in ('mep', 'svp', 'mee', 'sve', 'swshp') for c in miss.get(k, []) if c['id'] not in extra}
+more = {c['id']: f"https://images.scrydex.com/pokemon/{k}-{num(c['localId'])}/small" for k in ('mep', 'svp', 'mee', 'sve', 'swshp', 'miscp') for c in miss.get(k, []) if c['id'] not in extra}
 with cf.ThreadPoolExecutor(8) as x: got = dict(zip(more, x.map(get, more.values())))
 seen = collections.Counter(hashlib.md5(b).hexdigest() for b in got.values() if b); blank = {h for h, n in seen.items() if n > 1} | {hashlib.md5(get('https://images.scrydex.com/pokemon/mep-99999/small') or b'').hexdigest()}
 extra.update({i: more[i] for i, b in got.items() if b and hashlib.md5(b).hexdigest() not in blank}); print('promos', len(extra), 'after', sum(1 for i in more if i in extra), 'of', len(more))

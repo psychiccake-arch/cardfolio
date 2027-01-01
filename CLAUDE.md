@@ -25,7 +25,7 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
 - Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.
 - Changing `features()` in `match.js` means rebuilding `app/data`. Whenever the projection is rebuilt, raise `v` in `build_index.py`: devices then relearn new sets. Cards people taught (`mine` in kv) keep the 528 numbers and survive a new projection, but not a change to `features()`. The same goes for `fp` on cards added by hand (ids starting `my-`, see `own.js`).
-- `app/data/ja.*` and `zh.*` use the same projection: run `tools/fetch_foreign.py` and `tools/build_foreign.py` after every `build_index.py`. `tools/promos.json` holds cards no list has, as numbers made by `features()`.
+- `app/data/ja.*` and `zh.*` use the same projection: run `tools/fetch_foreign.py` and `tools/build_foreign.py` after every `build_index.py`. `tools/promos.json` holds cards no list has, as numbers made by `features()`. With `lang: en` it holds another look of a US card, such as another foil, and that card then has several rows in `codes.bin`.
 - Foreign card ids start with the language (`ja~SV2a-006`). A US id with `lang` set means "closest US card".
 - `cat.auto` means the text on the card decides the language (`tongue.js`). Rows with the same picture are a `cat.family()`. `cat.lang` is then ''.
 - Japanese pictures marked `x/...` come from `tools/fetch_ja_more.py`. Names: run `prices.py <out> <work>/tcg` before `build_foreign.py`, which reads the names it writes, and check the "disagree" line it prints.

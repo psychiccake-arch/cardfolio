@@ -9,6 +9,9 @@ from playwright.sync_api import sync_playwright
 WORK, STEP = sys.argv[1], (sys.argv[2:] or ['all'])[0]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); OUT = ROOT + '/app/data'; NF, ND = 528, 128
 EXTRA = json.load(open(WORK + '/extra.json')) if os.path.exists(WORK + '/extra.json') else {}  # pictures from fetch_more.py
+LOOKS = {}  # other looks of a card, such as another foil, as numbers made by features()
+for p in json.load(open(ROOT + '/tools/promos.json', encoding='utf8')):
+    if p['lang'] == 'en': LOOKS.setdefault(p['id'], []).append(np.frombuffer(base64.b64decode(p['fp']), np.int8) / 20)
 fname = lambda i: i.replace('%', '_').replace('?', '_').replace('!', '_x') + '.webp'
 
 short = lambda u: 'x/' + u.split('/pokemon/')[1].removesuffix('/small') if 'scrydex' in u else 'p/' + u.split('.io/')[1].removesuffix('.png')
@@ -47,6 +50,7 @@ def run(jobs, mode, k=0, seed=1, hard=.5, extra=None, workers=max(2, min(8, (os.
 
 if __name__ == '__main__':
     sets, rows = cards(); pic = [r for r in rows if r[4]]; job = lambda i: [i, '/img/' + urllib.parse.quote(fname(pic[i][0]))]
+    at = [i for i, r in enumerate(pic) for _ in range(1 + len(LOOKS.get(r[0], [])))]  # row of codes.bin -> card
     rs = np.random.default_rng(5); perm = rs.permutation(len(pic)); test, tr = perm[:1200], perm[1200:]
     print(len(sets), 'sets', len(rows), 'cards', len(pic), 'with pictures', flush=True)
     if STEP in ('feats', 'all'):
@@ -54,7 +58,7 @@ if __name__ == '__main__':
         t = time.time(); np.save(WORK + '/aug.npy', run([job(int(i)) for i in tr[:7000]], 'f', k=5)); print('aug', round(time.time() - t), 's', flush=True)
     if STEP == 'codes': np.save(WORK + '/clean.npy', run([job(i) for i in range(len(pic))], 'f')[:, 0])
     if STEP in ('train', 'feats', 'codes', 'all'):
-        X = np.load(WORK + '/clean.npy').astype(np.float64)
+        X = np.load(WORK + '/clean.npy').astype(np.float64); X = np.array([f for r, x in zip(pic, X) for f in (x, *LOOKS.get(r[0], []))])
         if STEP == 'codes': P = np.fromfile(OUT + '/proj.bin', np.float32); Z = (X - P[:NF]) @ P[NF:].reshape(ND, NF).T.astype(np.float64); Z /= np.linalg.norm(Z, axis=1, keepdims=True)
         else:
             A = np.load(WORK + '/aug.npy').astype(np.float64)
@@ -65,16 +69,16 @@ if __name__ == '__main__':
             P = np.concatenate([mean, W.ravel()]).astype(np.float32); Z = Xc @ W.T; Z /= np.linalg.norm(Z, axis=1, keepdims=True)
         codes = np.clip(np.round(Z * 300), -127, 127).astype(np.int8)
         os.makedirs(OUT, exist_ok=True); P.tofile(OUT + '/proj.bin'); codes.tofile(OUT + '/codes.bin')
-        # Cards by set: [number, name, 1 if TCGdex has a picture, 0 if nobody has, or a code for the other two picture sites, see catalog.js]. codes.bin has one row per card with a picture, in this order.
+        # Cards by set: [number, name, 1 if TCGdex has a picture, 0 if nobody has, or a code for the other two picture sites, see catalog.js, and how many more looks it has, if any]. codes.bin has one row per look of each card with a picture, in this order.
         lists = [[] for _ in sets]
-        for r in rows: lists[r[1]].append([r[2], r[3], short(EXTRA[r[0]]) if r[4] and r[0] in EXTRA else int(r[4])])
+        for r in rows: lists[r[1]].append([r[2], r[3], short(EXTRA[r[0]]) if r[4] and r[0] in EXTRA else int(r[4])] + ([len(LOOKS[r[0]])] if r[4] and r[0] in LOOKS else []))
         json.dump({'v': 2, 'sets': [s + [l] for s, l in zip(sets, lists)]}, open(OUT + '/cards.json', 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
         print({f: os.path.getsize(OUT + '/' + f) for f in os.listdir(OUT)}, flush=True)
     if STEP in ('eval', 'train', 'feats', 'codes', 'all'):
         ex = [base64.b64encode(open(OUT + f, 'rb').read()).decode() for f in ('/proj.bin', '/codes.bin')]
         for hard in (.4, 1, 2):
             r = [x for q in run([job(int(i)) for i in test[:500]], 'eval', hard=hard, extra=ex, seed=99) for x in q if not x.get('bad')]
-            s1 = [x['top'][0][1] for x in r]; name = lambda i: pic[i][3]
+            s1 = [x['top'][0][1] for x in r]; name = lambda i: pic[i][3]; [a.__setitem__(0, at[a[0]]) for x in r for l in ('top', 'junk') for a in x[l]]
             hit = [x['top'][0][0] == x['n'] for x in r]; nm = [name(x['top'][0][0]) == name(x['n']) for x in r]; t6 = [any(a[0] == x['n'] for a in x['top'][:6]) for x in r]
             print(f"hard {hard}: exact {np.mean(hit):.3f} right pokemon {np.mean(nm):.3f} exact in top 6 {np.mean(t6):.3f} ms {np.mean([x['ms'] for x in r]):.0f}")
             other = [max([s for a, s in x['top'] if name(a) != name(x['n'])] or [0]) for x in r]; print('  best other pokemon', np.percentile(other, [50, 95, 99, 100]).round(3), 'not a card', np.percentile([x['junk'][0][1] for x in r], [50, 95, 99, 100]).round(3), flush=True)

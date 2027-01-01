@@ -32,9 +32,11 @@ export async function use(l, also = []) {
   const was = l; auto = l === 'auto'; lang = l === 'auto' || l === 'en' ? '' : l; localStorage.setItem('scanlang', l); const c = await ready(), want = [...new Set([lang, ...(auto ? PACKS : []), ...also])].filter(x => PACKS.includes(x)).sort();
   loading = true; try { await Promise.all(want.map(load)); } finally { if (choice() === was) loading = false; } if (choice() !== was || want.join() === live_.join()) return; live_ = want; compose(c);
 }
+// Printed in made-up letters, the same everywhere, so there is no language to read or choose.
+const RUNES = new Set(['miscp-001']);
 // A US card standing in for a foreign one with the same picture, when no list has the real one.
 const twins = new Map();
-export const as = (c, l = lang) => { if (!l || !c || c.lang || c.own) return c; const k = l + c.cid; if (!twins.has(k)) twins.set(k, { ...c, as: l }); return twins.get(k); };
+export const as = (c, l = lang) => { if (!l || !c || c.lang || c.own || RUNES.has(c.cid)) return c; const k = l + c.cid; if (!twins.has(k)) twins.set(k, { ...c, as: l }); return twins.get(k); };
 // The same picture in other languages: rows with nearly the same numbers, two for each language at most.
 // Empty when it is only known in one language, because then there is nothing to choose from.
 let kinGen = -1, kinOf = new Map(), nums;
@@ -48,9 +50,10 @@ export function family(row) {
   const f = few.size > 1 ? [...few.values()].flat().sort((a, b) => a - b) : []; kinOf.set(row, f); return f;
 }
 // What to compare the text with: the family, or just the US card when no other language is known.
-export const group = row => { const f = family(row), c = rows[row]; return f.length ? f : c && !c.lang && !c.own && imgOf(c) ? [row] : []; };
+export const group = row => { const f = family(row), c = rows[row]; return RUNES.has(c?.cid) ? [] : f.length ? f : c && !c.lang && !c.own && imgOf(c) ? [row] : []; };
 // The same card in another language: the real one if a list has it, otherwise the US card standing in.
 export function sibling(cid, l) {
+  if (RUNES.has(cid)) return l ? null : byId.get(cid);
   const row = rows.findIndex(c => c.cid === cid), f = row < 0 ? [] : family(row), hit = f.find(i => (rows[i].lang || '') === l); if (hit != null) return rows[hit];
   const us = f.map(i => rows[i]).find(c => !c.lang) || (isJp(cid) ? null : byId.get(cid)); return us ? l ? as(us, l) : us : null;
 }
@@ -71,6 +74,7 @@ function addSet([id, name, serie, era, total, all, cards], learned) {
   for (const [no, n, pic, row] of cards) {
     const c = { cid: `${id}-${no}`, n, no: decodeURIComponent(no), raw: no, set: s, sn: name, img: place(pic, serie, id, no), key: '' };
     s.cards.push(c); list.push(c); byId.set(c.cid, c); if (learned ? row : pic) base.push(c);
+    if (!learned) for (let i = 0; i < row; i++) base.push(c); // more looks of the same card, such as another foil
   }
 }
 export const ready = () => core ||= (async () => {
@@ -146,7 +150,7 @@ export const specials = cid => Object.entries(look(book?.x, cid) || {});
 // The versions a card comes in. Without internet the price list knows them too.
 export const kinds = (cid, d) => { const a = listed(cid), l = d?.v?.length ? d.v : VERSIONS.filter((_, i) => a?.[i]); return l.length ? l : ['Normal']; };
 function found(c) {
-  if (c.lang && !isJp(c.cid)) return null; // US prices say nothing about a foreign card
+  if (c.lang && !isJp(c.cid) && !RUNES.has(c.cid)) return null; // US prices say nothing about a foreign card
   const x = look(book?.x, c.cid)?.[c.v]; if (x) return x;
   const a = listed(c.cid); if (!a) return null; const i = VERSIONS.indexOf(c.v || 'Normal'), any = a.filter(Boolean); return a[i] || (any.length === 1 ? any[0] : null);
 }

@@ -29,7 +29,7 @@ NAMES = {'xy': 'The Best of XY', 'si': 'Southern Islands', 'base1': 'Expansion P
 CHECKED = {'si'}  # every card compared by eye
 INORDER = {'vs1', 'web1'}  # numbered like the list: compared the first 18 by eye, most have no US card
 def us():  # the US cards, to name pictures by: same numbers, same card
-    n = [c[1] for s in json.load(open(B.OUT + '/cards.json', encoding='utf8'))['sets'] for c in s[6] if c[2]]; k = np.fromfile(B.OUT + '/codes.bin', np.int8).reshape(-1, B.ND).astype(np.float32); return n, k / np.linalg.norm(k, axis=1, keepdims=True)
+    n = [c[1] for s in json.load(open(B.OUT + '/cards.json', encoding='utf8'))['sets'] for c in s[6] if c[2] for _ in range(1 + (c[3] if len(c) > 3 else 0))]; k = np.fromfile(B.OUT + '/codes.bin', np.int8).reshape(-1, B.ND).astype(np.float32); return n, k / np.linalg.norm(k, axis=1, keepdims=True)
 def more(sets, project):
     """Adds Scrydex pictures to sets. Yields (row name, numbers) in the order the cards are listed."""
     have = json.load(open(W + '/ja/more.json')); names, U = us(); known = json.load(open(W + '/tcg/names.json', encoding='utf8')) if os.path.exists(W + '/tcg/names.json') else {}; by = {s[0].lower(): s for s in sets}; key = lambda n: re.sub(r'[^a-z]', '', n.lower().split("'s ")[-1].split(' ex')[0].split(' gx')[0])[:6]; told = []
