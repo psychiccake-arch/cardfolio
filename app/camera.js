@@ -3,7 +3,9 @@ import * as cat from './catalog.js';
 let worker, starting, waitLearn, core;
 const hire = () => { worker?.terminate(); worker = new Worker('scanworker.js', { type: 'module' }); worker.postMessage({ init: 1, P: core.P, codes: core.codes }); worker.addEventListener('message', e => { if (e.data.learned) { grow(new Int8Array(e.data.codes)); waitLearn?.(e.data); } }); };
 const grow = add => { const a = new Int8Array(core.codes), t = new Int8Array(a.length + add.length); t.set(a); t.set(add, a.length); core.codes = t.buffer; };
-export const extend = add => { grow(add); worker.postMessage({ more: add }); };
+export const ready = async () => core ||= await cat.ready();
+// The card and its numbers go in together, so the two lists always line up.
+export const extend = (add, card) => { cat.rows.push(card); grow(add); worker?.postMessage({ more: add }); };
 // A whole binder page: checks many pockets in one picture. Answers null if the worker had to be replaced.
 let ask = 0;
 export const pockets = (img, cells, old) => new Promise(ok => {

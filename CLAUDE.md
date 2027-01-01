@@ -24,5 +24,5 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - Use `seater()` to pick pockets for cards going into a binder.
 - Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
 - Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.
-- Changing `features()` in `match.js` means rebuilding `app/data`. Whenever the projection is rebuilt, raise `v` in `build_index.py`: devices then relearn new sets. Cards people taught (`mine` in kv) keep the 528 numbers and survive a new projection, but not a change to `features()`.
+- Changing `features()` in `match.js` means rebuilding `app/data`. Whenever the projection is rebuilt, raise `v` in `build_index.py`: devices then relearn new sets. Cards people taught (`mine` in kv) keep the 528 numbers and survive a new projection, but not a change to `features()`. The same goes for `fp` on cards added by hand (ids starting `my-`, see `own.js`).
 - Changing `Code.gs.txt` means every owner must paste and redeploy it by hand, so avoid it.

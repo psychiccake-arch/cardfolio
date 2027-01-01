@@ -28,12 +28,18 @@ export const ready = () => core ||= (async () => {
   if (mine.length) { const t = new Int8Array(all.length + mine.length * ND); t.set(all); mine.forEach((m, i) => { t.set(pack(project(m.f, F)), all.length + i * ND); rows.push(byId.get(m.cid)); }); all = t; }
   return { P, codes: all.buffer };
 })().catch(e => { core = null; throw e; });
-export const info = c => ({ cid: c.cid, n: c.n, sn: c.sn, no: c.no, img: c.img });
+export const info = c => ({ cid: c.cid, n: c.n, sn: c.sn, no: c.no, img: c.img, ...(c.own ? { ph: c.ph, fp: c.fp } : {}) });
+export const isOwn = cid => !!cid?.startsWith('my-');
+// A card the person added by hand and taught, so it can be searched and scanned like the others.
+export function addOwn(x) {
+  let c = byId.get(x.cid); if (!c) { c = { cid: x.cid, n: x.n, no: x.no || '', raw: '', sn: x.sn || '', set: { id: 'my', name: x.sn || '' }, img: '', key: '', own: true }; list.push(c); byId.set(c.cid, c); }
+  c.ph = x.ph || c.ph; c.fp = x.fp; return c;
+}
 export const known = cid => rows.some(r => r.cid === cid);
 // Keeps the 528 numbers rather than the 128, so they still work after the matching improves.
 export async function teach(cid, looks) {
   const f = new Float32Array(NF); for (const l of looks) for (let i = 0; i < NF; i++) f[i] += l[i] / looks.length;
-  const all = (await db.kvGet('mine') || []).filter(m => m.cid !== cid); all.push({ cid, f }); await db.kvSet('mine', all); rows.push(byId.get(cid));
+  const all = (await db.kvGet('mine') || []).filter(m => m.cid !== cid); all.push({ cid, f }); await db.kvSet('mine', all);
   return pack(project(f, new Float32Array((await ready()).P)));
 }
 
@@ -54,7 +60,7 @@ let saving; const keep = () => { clearTimeout(saving); saving = setTimeout(() =>
 const step = () => { while (live < 4 && queue.length) { live++; queue.shift()().finally(() => { live--; step(); }); } };
 export function details(cid, maxAge = 7 * 864e5) {
   const h = info7.get(cid); if (h && Date.now() - h.at < maxAge) return Promise.resolve(h);
-  if (!byId.has(cid) || !navigator.onLine) return Promise.resolve(h || null);
+  if (isOwn(cid) || !byId.has(cid) || !navigator.onLine) return Promise.resolve(h || null);
   if (!waiting.has(cid)) waiting.set(cid, new Promise(ok => { queue.push(async () => {
     try {
       const r = await fetch(API + 'cards/' + cid, { signal: AbortSignal.timeout(15000) }), j = await r.json(), v = j.variants || {}, p = {};

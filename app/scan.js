@@ -4,8 +4,9 @@ import * as inv from './inv.js';
 import * as cat from './catalog.js';
 import * as cam from './camera.js';
 import { grader } from './grader.js';
+import * as own from './own.js';
 import { cardPic, line, n, finder, withVersion, takeOutSheet, COND } from './sheets.js';
-export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = {}) {
+export function scanner({ mode = 'add', bid, slot = null, pick, title, done, lesson } = {}) {
   let c = null, cur = null, ver = null, last = '', none = 0, lastCid = '', auto = false, holdOff = false, working = false, count = 0, nextSlot = slot, added = null, blind = 0, byHand = false, offered = '', offeredAt = 0, teaching = false;
   bid ??= localStorage.getItem('scanbinder') ?? inv.binderList()[0]?.id ?? ''; if (bid && !inv.binder(bid)) bid = '';
   const video = el('video', { muted: true, playsInline: true, autoplay: true }), guide = el('div', { class: 'guide' }, el('i'), el('i'), el('i'), el('i')), tip = el('p', { class: 'tip', role: 'status' }, 'Starting the camera…'), panel = el('div', { class: 'found' }), stage = el('div', { class: 'cam' }, video, guide, tip);
@@ -15,7 +16,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
   const fillWhere = () => where.replaceChildren(...inv.binderList().map(b => el('option', { value: b.id, selected: b.id === bid }, b.n)), el('option', { value: '', selected: !bid }, 'Loose cards'));
   const buzz = () => { navigator.vibrate?.(40); guide.classList.remove('hit'); void guide.offsetWidth; guide.classList.add('hit'); };
   const say = s => { if (tip.textContent !== s) tip.textContent = s; };
-  const idle = () => { cur = null; last = ''; panel.replaceChildren(count && added && mode === 'add' && !pick ? el('div', { class: 'row again' }, el('small', { class: 'grow' }, `Added ${added.n}`), btn('PSA estimate', () => { const id = added.id; c?.stop(); c = null; grader(added, (q, est) => { inv.edit(id, { q, est }); toast(`${added?.n || 'Card'}: about PSA ${est}`); }, () => { if (!d.dataset.gone) begin(); }); }), btn('Add one more', () => put(added)), added.teach && c && btn('Teach the scanner this card', () => teach(added))) : '', el('div', { class: 'row' }, el('p', { class: 'grow' }, count ? `${n(count, 'card')} ${mode === 'out' ? 'taken out' : 'added'} so far.` : mode === 'out' ? 'Show the card you are taking out.' : 'Hold one card inside the frame.'), btn('Type a name', byName))); };
+  const idle = () => { cur = null; last = ''; panel.replaceChildren(count && added && mode === 'add' && !pick ? el('div', { class: 'row again' }, el('small', { class: 'grow' }, `Added ${added.n}`), added.cid && !cat.isOwn(added.cid) && btn('PSA estimate', () => { const id = added.id; c?.stop(); c = null; grader(added, (q, est) => { inv.edit(id, { q, est }); toast(`${added?.n || 'Card'}: about PSA ${est}`); }, () => { if (!d.dataset.gone) begin(); }); }), btn('Add one more', () => put(added)), added.teach && c && btn('Teach the scanner this card', () => teach(added))) : '', el('div', { class: 'row' }, el('p', { class: 'grow' }, count ? `${n(count, 'card')} ${mode === 'out' ? 'taken out' : 'added'} so far.` : mode === 'out' ? 'Show the card you are taking out.' : 'Hold one card inside the frame.'), btn('Type a name', byName))); };
   async function byName() { const x = await finder('Find a card', mode === 'add' ? { hand: async i => { await put(i); } } : {}); if (x) { holdOff = lastCid || true; show(x, [], false); byHand = true; } }
   // Not sure what it is: show the likeliest cards and let the person choose.
   const guess = l => {
@@ -24,10 +25,10 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
   };
   // For cards no database has a picture of. Saves numbers, not a photo.
   function teach(x) {
-    teaching = true; say('Line the card up with the white corners'); const end = () => { teaching = false; c?.looks(null); holdOff = true; idle(); }, go = btn('Ready', () => {
-      go.disabled = true; const l = []; say('Hold it there…'); c.looks(async f => { l.push(f); if (l.length !== 6) return; c.looks(null); try { cam.extend(await cat.teach(x.cid, l)); buzz(); added.teach = false; toast(`The scanner knows ${x.n} now`); } catch { toast("That didn't work. Try again."); } end(); });
+    teaching = true; say('Line the card up with the white corners'); const end = () => { teaching = false; c?.looks(null); holdOff = true; none = 0; idle(); }, go = btn('Ready', () => {
+      go.disabled = true; const l = []; say('Hold it there…'); c.looks(async f => { l.push(f); if (l.length !== 6) return; c.looks(null); try { if (!x.cid || cat.isOwn(x.cid)) await own.teach(x.id, l); else cam.extend(await cat.teach(x.cid, l), cat.byId.get(x.cid)); buzz(); if (added) { added.teach = false; const m = inv.cards.get(added.id); if (m?.fp) Object.assign(added, { cid: m.cid, fp: m.fp }); } toast(`The scanner knows ${x.n} now`); } catch { toast("That didn't work. Try again."); } end(); });
     }, { class: 'primary' });
-    panel.replaceChildren(el('p', {}, `Fit ${x.n} exactly to the white corners, flat and out of the glare. Then tap Ready.`), el('div', { class: 'row' }, btn('Cancel', end), go));
+    panel.replaceChildren(el('p', {}, `Fit ${x.n} exactly to the white corners, flat and out of the glare.${!x.cid || cat.isOwn(x.cid) ? ' If it is in a case, line up the card, not the case.' : ''} Then tap Ready.`), el('div', { class: 'row' }, btn('Cancel', end), go));
   }
   const setMode = m => { mode = m; auto = false; nextSlot = null; drawModes(); if (cur) { const x = cur; last = ''; show(x.card, x.near, x.twin); } else idle(); };
   const drawModes = () => { modes.hidden = !!pick; modes.replaceChildren(...[['add', 'Add'], ['out', 'Take out'], ['look', 'Look up']].map(([k, l]) => btn(l, () => setMode(k), { on: mode === k }))); };
@@ -37,7 +38,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
     try {
       const { id: _, teach: _t, ...x } = await withVersion(info); if (cond.value && !pick) x.q = cond.value;
       if (pick) { pick(x); toast(`${x.n} added to the trade`); }
-      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = { ...x, id: m.id, teach: !!x.cid && (byHand || !cat.known(x.cid)) }; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because it has no pocket in ${b.n}` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
+      else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = { ...x, id: m.id, teach: byHand || !cat.known(x.cid) }; toast(`${x.n} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because it has no pocket in ${b.n}` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
       count++; buzz(); c?.forget(); holdOff = lastCid || true; panel.classList.add('ok'); setTimeout(() => panel.classList.remove('ok'), 500); idle();
     } catch { toast("That didn't save. The device may be out of space."); } finally { working = false; }
   }
@@ -66,7 +67,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done } = 
   const sync = () => { for (const x of d.querySelectorAll('.dest')) x.hidden = mode !== 'add' || !!pick; }; const mo = new MutationObserver(sync); mo.observe(modes, { childList: true });
   d.addEventListener('close', () => { mo.disconnect(); c?.stop(); d.dataset.gone = 1; d.remove(); done?.(count); });
   document.body.append(d); d.showModal(); fillWhere(); drawModes(); sync(); idle();
-  const begin = () => cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; lamp.hidden = !x.canLight; say('Fit one card inside the frame'); }).catch(e => {
+  const begin = () => cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; lamp.hidden = !x.canLight; say('Fit one card inside the frame'); if (lesson) { teach(lesson); lesson = null; } }).catch(e => {
     say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then open the scanner again.' : e.name === 'NotFoundError' ? 'No camera found on this device. You can still type a name.' : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it, then open the scanner again.' : "The scanner couldn't start. Check your internet, then try again."); });
   begin(); return d;
 }

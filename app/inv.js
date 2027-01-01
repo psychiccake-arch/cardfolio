@@ -173,6 +173,11 @@ export async function matchBinder(bid, { out = [], moves = [], have = [], made =
   if (full) log.push([binders, { ...b, chk: at }], event('check', out, { b: bid }));
   await commit([...[...ch.values()].map(c => [cards, c]), ...add.map(c => [cards, c]), ...log]); return add;
 }
+// Every copy of a hand-added card learns together, and from then on they share an id.
+export async function teachOwn(id, fp) {
+  const c = cards.get(id), k = sameKey(c), cid = c.cid || 'my-' + uid(), all = [...new Set([...(c.fp || '').split(','), fp].filter(Boolean))].slice(-3).join();
+  await commit([...cards.values()].filter(x => !x.d && sameKey(x) === k).map(x => [cards, { ...x, cid, fp: all }])); return cid;
+}
 export const hideGhost = id => { const c = cards.get(id); return commit([[cards, { ...c, out: { ...c.out, hide: 1 } }]]); };
 
 export async function savePhoto(data) { const id = 'a_' + uid(); await db.saveMany([[id, { data }]]); return id; }

@@ -1,6 +1,6 @@
 // Bump VERSION whenever any app file changes, and DATA whenever app/data changes, so devices pick up the update.
-const VERSION = 'cardfolio-7', DATA = 'cfdata-2', PICS = 'cfpics';
-const FILES = ['./', 'style.css', 'main.js', 'ui.js', 'store.js', 'inv.js', 'merge.js', 'sync.js', 'catalog.js', 'match.js', 'scanworker.js', 'camera.js', 'grade.js', 'grader.js', 'compare.js', 'place.js', 'pages.js', 'covers.js', 'studio.js', 'book.js', 'sheets.js', 'scan.js', 'Code.gs.txt', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png', ...['nunito-400', 'nunito-700', 'caveat-500', 'patrick-hand-400', 'lora-400', 'pacifico-400'].map(f => `fonts/${f}.woff2`)];
+const VERSION = 'cardfolio-8', DATA = 'cfdata-2', PICS = 'cfpics';
+const FILES = ['./', 'style.css', 'main.js', 'ui.js', 'store.js', 'inv.js', 'merge.js', 'sync.js', 'catalog.js', 'match.js', 'scanworker.js', 'camera.js', 'grade.js', 'grader.js', 'compare.js', 'place.js', 'pages.js', 'own.js', 'covers.js', 'studio.js', 'book.js', 'sheets.js', 'scan.js', 'Code.gs.txt', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png', ...['nunito-400', 'nunito-700', 'caveat-500', 'patrick-hand-400', 'lora-400', 'pacifico-400'].map(f => `fonts/${f}.woff2`)];
 const BIG = ['data/cards.json', 'data/proj.bin', 'data/codes.bin'];
 const fresh = l => l.map(f => new Request(f, { cache: 'reload' }));
 self.addEventListener('install', e => e.waitUntil(Promise.all([caches.open(VERSION).then(c => c.addAll(fresh(FILES))), caches.has(DATA).then(async h => { const c = await caches.open(DATA); if (!h || (await c.keys()).length < BIG.length) await c.addAll(fresh(BIG)); })])));

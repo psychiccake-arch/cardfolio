@@ -6,4 +6,3 @@
 - Wish list
 - Value over time
 - More stickers and patterns for covers
-- Let the scanner learn cards added by hand (Topps, Bandai Carddass), so they scan and can be checked on a page
