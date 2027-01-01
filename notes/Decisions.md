@@ -18,3 +18,5 @@
 **The condition check looks at the back.** Every Pokémon back has the same dark blue border, so white nicks on corners and edges stand out. Scratches do not show well on video, so the app asks about them. It is optional and only an estimate: the cutoffs are my judgment and have not been compared with graded cards.
 
 **Card pictures are not in the repo.** They belong to their owners. The app shows them from TCGdex and keeps the ones it has seen on the device.
+
+**Comparing a binder never changes it by itself.** The camera can be wrong, so it makes a list and the person agrees to it. A card it could not read counts as there. Pages that were not shown are left alone. A card that is loose, missing or in another binder is offered as the same card, so nothing is counted twice.

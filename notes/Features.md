@@ -22,7 +22,8 @@
 **Never losing track**
 - Taking a card out leaves its pocket empty. Nothing shifts, and a faint picture shows what was there and why it left
 - Trades: scan both sides, finish once. An unfinished trade is kept
-- Check this binder: go through it beside the real one and tap what is missing
+- Whole pages at once: fill a binder from the real one, or see what is new, gone or moved
+- Check it by hand: go through it beside the real one and tap what is missing
 - Taken out list and full history, with undo
 
 **The rest**

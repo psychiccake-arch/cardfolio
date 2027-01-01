@@ -9,6 +9,14 @@ onmessage = async ({ data: q }) => {
     let top = []; try { const f = M.find(q.frame, GUIDE, P, codes, hint, odd = !odd); hint = f.s > .6 ? f : null; top = f.top; } catch { hint = null; }
     postMessage({ top }); return;
   }
+  if (q.page) {
+    let same = false, cells = []; try {
+      // Still the page from before? Then there is nothing to learn yet.
+      const n = q.old.filter(o => M.pocket(q.img, o, o.want, P, codes).s >= .5).length; same = n > 0 && n >= q.old.length / 2;
+      if (!same) { odd = !odd; cells = q.cells.map(o => { const at = ({ cx, cy, w, a, s }) => ({ cx, cy, w, a, s }), h = o.want.length ? M.pocket(q.img, o, o.want, P, codes) : null, f = o.full && !(h?.s >= .5) ? M.find(q.img, o, P, codes, o.known ? { cx: o.cx, cy: o.cy, w: o.w, a: o.a } : null, odd) : null; return { i: o.i, here: h && at(h), detail: M.detail(q.img, o), seen: f && at(f), top: f?.top }; }); }
+    } catch { cells = []; }
+    postMessage({ page: q.page, same, cells }); return;
+  }
   if (q.more) { const t = new Int8Array(codes.length + q.more.length); t.set(codes); t.set(q.more, codes.length); codes = t; return; }
   // Teaching: the card is lined up with the frame, so read it right there.
   if (q.teach) return postMessage({ look: M.features(M.patch(q.teach, GUIDE.cx, GUIDE.cy, GUIDE.w)) });

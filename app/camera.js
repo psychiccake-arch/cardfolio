@@ -4,6 +4,12 @@ let worker, starting, waitLearn, core;
 const hire = () => { worker?.terminate(); worker = new Worker('scanworker.js', { type: 'module' }); worker.postMessage({ init: 1, P: core.P, codes: core.codes }); worker.addEventListener('message', e => { if (e.data.learned) { grow(new Int8Array(e.data.codes)); waitLearn?.(e.data); } }); };
 const grow = add => { const a = new Int8Array(core.codes), t = new Int8Array(a.length + add.length); t.set(a); t.set(add, a.length); core.codes = t.buffer; };
 export const extend = add => { grow(add); worker.postMessage({ more: add }); };
+// A whole binder page: checks many pockets in one picture. Answers null if the worker had to be replaced.
+let ask = 0;
+export const pockets = (img, cells, old) => new Promise(ok => {
+  const id = ++ask, w = worker, end = v => { clearTimeout(t); w.removeEventListener('message', on); ok(v); }, on = e => { if (e.data.page === id) end(e.data); }, t = setTimeout(() => { if (w === worker) hire(); end(null); }, 7000);
+  w.addEventListener('message', on); w.postMessage({ page: id, img, cells, old }, [img.data.buffer]);
+});
 // SURE is enough alone. Real cards in sleeves or poor light score lower, so a card that stays far
 // ahead of every other name for five looks counts from MAYBE. Measured by tools/build_index.py eval.
 export const SURE = .7, MAYBE = .55, LEAD = .2, GUESS = .42, TWIN = .05;
@@ -12,7 +18,7 @@ export const boot = () => starting ||= (async () => {
 })().catch(e => { starting = null; throw e; });
 export const learn = async urls => { await boot(); return new Promise(ok => { waitLearn = ok; worker.postMessage({ learn: urls }); }); };
 
-export async function start(video, stage, guide, onMatch, onState = () => {}, view = null) { // view: { w, h, frame } gets the picture itself, for the condition check
+export async function start(video, stage, guide, onMatch, onState = () => {}, view = null) { // view: { w, h, frame, zoom } gets the picture itself, for the condition check and whole pages
   await boot();
   let stream = null, dead = false, busy = false, recent = [], raf = 0, asked = 0, moved = 0, clock = -1, opening = false, tries = 0, rest = 0, onLook = null;
   const c = document.createElement('canvas'); c.width = view?.w || 168; c.height = view?.h || 224; const x = c.getContext('2d', { willReadFrequently: true });
@@ -55,7 +61,7 @@ export async function start(video, stage, guide, onMatch, onState = () => {}, vi
     if (dead) return; raf = requestAnimationFrame(tick); watch();
     if (busy || opening || !video.videoWidth || document.hidden || view && performance.now() - asked < 160) return;
     const v = video.getBoundingClientRect(), g = guide.getBoundingClientRect(), k = Math.max(v.width / video.videoWidth, v.height / video.videoHeight);
-    const w = g.width * 1.4 / k, h = w * 4 / 3, cx = (g.left + g.width / 2 - v.left - v.width / 2) / k + video.videoWidth / 2, cy = (g.top + g.height / 2 - v.top - v.height / 2) / k + video.videoHeight / 2;
+    const w = g.width * (view?.zoom || 1.4) / k, h = w * c.height / c.width, cx = (g.left + g.width / 2 - v.left - v.width / 2) / k + video.videoWidth / 2, cy = (g.top + g.height / 2 - v.top - v.height / 2) / k + video.videoHeight / 2;
     x.fillStyle = '#777'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(video, cx - w / 2, cy - h / 2, w, h, 0, 0, c.width, c.height);
     if (view) { asked = performance.now(); return view.frame(x.getImageData(0, 0, c.width, c.height)); }
     const f = x.getImageData(0, 0, 168, 224); busy = true; asked = performance.now(); worker.postMessage({ [onLook ? 'teach' : 'frame']: { data: f.data, width: 168, height: 224 } }, [f.data.buffer]);

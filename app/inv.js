@@ -153,6 +153,26 @@ export async function checked(bid, missing) {
   if (missing.length) list.push(...missing.map(i => [cards, { ...cards.get(i), st: 'out', out: { why: 'Missing', at } }]), event('out', missing, { why: 'Missing' }));
   await commit(list);
 }
+// Makes a binder match the real one, all in one save. moves and have: [ids, pocket]; made: [info, pocket].
+export async function matchBinder(bid, { out = [], moves = [], have = [], made = [], full = true }) {
+  const at = Date.now(), b = binder(bid), ch = new Map(), now_ = id => ch.get(id) || cards.get(id), set = (id, x) => ch.set(id, { ...now_(id), ...x }), log = [], size = b.pages * pocketsOf(b), stack = b.want || b.stack !== false;
+  for (const i of out) set(i, { st: 'out', out: { why: 'Missing', at } });
+  const on = s => [...new Set([...inBinder(bid).map(c => c.id), ...ch.keys()])].map(now_).filter(c => c.st === 'in' && c.b === bid && c.s === s);
+  const from = new Map(moves.map(([ids]) => [ids[0], cards.get(ids[0]).s]));
+  // Lift every moving card first, so cards that traded places don't bump each other.
+  for (const [ids] of moves) for (const i of ids) set(i, { s: null });
+  for (const [ids, s] of moves) { for (const c of on(s)) if (sameKey(c) !== sameKey(now_(ids[0]))) set(c.id, { s: null, was: from.get(ids[0]) }); for (const i of ids) set(i, { s }); }
+  const taken = new Map(); for (let s = 0; s < size; s++) { const l = on(s); if (l.length) taken.set(s, l[0]); }
+  const ghost = new Set(gone().filter(c => c.b === bid && c.s != null && !c.out.hide).map(c => c.s)), fits = (s, c) => s != null && s < size && (!taken.has(s) || stack && sameKey(taken.get(s)) === sameKey(c));
+  const seat = (c, prefer) => { let s = null; if (b.want) { const i = b.want.findIndex(w => w[0] === c.cid); s = i >= 0 && fits(i, c) ? i : null; } else if (fits(prefer, c)) s = prefer; else for (const skip of [true, false]) for (let i = 0; s == null && i < size; i++) if (!taken.has(i) && !(skip && ghost.has(i))) s = i; if (s != null && !taken.has(s)) taken.set(s, c); return s; };
+  // A card that was bumped takes the place the moved one left.
+  for (const [i, c] of [...ch]) if (c.was != null) { const { was, ...x } = c, s = seat(x, was); ch.set(i, { ...x, b: s == null ? '' : bid, s }); }
+  const back = []; for (const [i, s0] of have) { const { out: o, ...c } = now_(i), s = seat(c, b.order ? null : s0); if (c.st === 'out') back.push(i); ch.set(i, { ...c, st: 'in', b: s == null ? '' : bid, s }); }
+  const add = made.map(([x, s0]) => { const s = seat(x, b.order ? null : s0); return { ...x, id: uid(), at, st: 'in', b: s == null ? '' : bid, s }; });
+  if (out.length) log.push(event('out', out, { why: 'Missing' })); if (back.length) log.push(event('back', back)); if (add.length) log.push(event('add', add.map(c => c.id)));
+  if (full) log.push([binders, { ...b, chk: at }], event('check', out, { b: bid }));
+  await commit([...[...ch.values()].map(c => [cards, c]), ...add.map(c => [cards, c]), ...log]); return add;
+}
 export const hideGhost = id => { const c = cards.get(id); return commit([[cards, { ...c, out: { ...c.out, hide: 1 } }]]); };
 
 export async function savePhoto(data) { const id = 'a_' + uid(); await db.saveMany([[id, { data }]]); return id; }

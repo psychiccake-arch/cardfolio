@@ -19,7 +19,10 @@ The first real photo went from 0.54 on a wrong card to 0.81 on the right one.
 
 **When it accepts a card:** 0.70, or 0.55 if it is 0.20 ahead of every other Pokémon for five looks. Below that it offers a choice.
 
+**Whole pages.** When the app knows which card should be in a pocket, it only asks "is it this one?". On 160 rough views the right card scored above 0.5 in 98 of 100 and a wrong one stayed below 0.47. Other pockets get the full search, a few per look. The first cards found show where the page is (`place.js`). `compare.js` makes the list of differences.
+
 **Limits**
+- Only the front card of a pocket with doubles can be seen.
 - The same picture on two printings looks the same to the camera. Check the number.
 - It cannot tell a reverse holo or 1st Edition. Tap the version.
 - 781 cards have no picture in any source. Find them by name, then teach the scanner.

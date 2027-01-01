@@ -22,7 +22,7 @@ async function picture(url) { // real card pictures, kept between runs
 const camera = () => {
   let img = null; const c = document.createElement('canvas'); c.width = 960; c.height = 1280; const x = c.getContext('2d'); let t = 0;
   window.hold = async u => { if (!u) return img = null; const i = new Image(); i.crossOrigin = 'anonymous'; i.src = u; await i.decode(); img = i; };
-  setInterval(() => { t++; x.fillStyle = '#6b5844'; x.fillRect(0, 0, 960, 1280); x.fillStyle = '#5a4937'; for (let i = 0; i < 1280; i += 70) x.fillRect(0, i, 960, 26); if (!img) return; const f = window.camFit || { x: 480, y: 678, w: 600 };
+  setInterval(() => { t++; x.fillStyle = '#6b5844'; x.fillRect(0, 0, 960, 1280); x.fillStyle = '#5a4937'; for (let i = 0; i < 1280; i += 70) x.fillRect(0, i, 960, 26); if (window.draw) return window.draw(x); if (!img) return; const f = window.camFit || { x: 480, y: 678, w: 600 };
     x.save(); x.translate(f.x + Math.sin(t / 9) * 9, f.y + Math.cos(t / 7) * 8); x.rotate(.035 + Math.sin(t / 11) * .02); x.drawImage(img, -f.w / 2, -f.w * 88 / 126, f.w, f.w * 88 / 63); const g = x.createLinearGradient(-200, -300, 200, 200); g.addColorStop(.42, 'rgba(255,255,255,0)'); g.addColorStop(.5, 'rgba(255,255,255,.4)'); g.addColorStop(.58, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(-f.w / 2, -f.w * 88 / 126, f.w, f.w * 88 / 63); x.fillStyle = 'rgba(30,20,60,.18)'; x.fillRect(-f.w / 2, -f.w * 88 / 126, f.w, f.w * 88 / 63); if (window.haze) { x.fillStyle = `rgba(235,235,240,${window.haze})`; x.fillRect(-f.w / 2, -f.w * 88 / 126, f.w, f.w * 88 / 63); } x.restore(); }, 40);
   navigator.mediaDevices.getUserMedia = async () => { if (window.noCam) throw new DOMException('no', window.noCam); return c.captureStream(25); };
 };

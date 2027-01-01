@@ -1,4 +1,10 @@
 # Log
+## December 31, 2026, whole binder pages
+- New: hold the camera over a whole page and every pocket is read at once. An empty binder gets filled, a filled one gets compared with the real one. See [[Features]] and [[Recognition]].
+- The first version only worked when the page sat exactly on the grid. It now finds the page from the cards it knows and follows it.
+- Checked TCGdex and the Pokemon TCG data for Topps and Bandai Carddass cards: neither has them. They can be added by hand with a photo. See [[Ideas]].
+- Only tested on drawn pages so far. Real photos of a full page and of one with empty pockets are wanted.
+
 ## December 31, 2026, scanner rebuilt after trying real cards
 - A real photo (Metagross, 30th Classic Collection, in a sleeve with glare) failed for two reasons: no database picture for that set, and practice views that were kinder than real life.
 - Added pictures for 875 more cards from a second source, including 27 of the 30 Classic Collection cards. 781 still have none, mostly trainer kits, MEP promos and some McDonald's cards.

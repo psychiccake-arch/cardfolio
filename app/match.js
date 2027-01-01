@@ -76,3 +76,20 @@ export function find(src, guide, P, codes, hint, odd = false) {
   for (const step of [.028, .014]) { const b = best; for (const [x, y, z, a] of [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1]]) { const q = { cx: b.cx + x * step * w, cy: b.cy + y * step * w, w: b.w * (1 + z * step * 1.3), a: b.a + a * step * 1.6 }; q.s = nearest(see(q), codes, 1, rows)[0][1]; if (q.s > best.s) best = q; } }
   const top = nearest(see(best), codes, 12); return { s: top[0][1], cx: best.cx, cy: best.cy, w: best.w, a: best.a, top };
 }
+
+// One pocket of a binder page, where we already know which card should be there. Only compares with
+// those rows, so it is quick, and can be sure at a lower score than a search through every card.
+export function pocket(src, cell, rows, P, codes) {
+  const p = new Float32Array(PW * PH * 3), f = new Float32Array(NF), v = new Float32Array(ND), { cx, cy, w, a: a0 = 0 } = cell;
+  const see = q => { q.s = nearest(project(features(patch(src, q.cx, q.cy, q.w, q.a, p), f), P, v), codes, 1, rows)[0][1]; return q; };
+  let best = { s: -9 };
+  for (const z of [1.05, .95, .86]) for (const x of [0, -.08, .08]) for (const y of [0, -.08, .08]) { const q = see({ cx: cx + x * w, cy: cy + y * w, w: w * z, a: a0 }); if (q.s > best.s) best = q; }
+  for (const step of [.04, .02]) { const b = best; for (const [x, y, z, a] of [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1]]) { const q = see({ cx: b.cx + x * step * w, cy: b.cy + y * step * w, w: b.w * (1 + z * step * 1.3), a: b.a + a * step * 1.6 }); if (q.s > best.s) best = q; } }
+  return best;
+}
+// How busy the middle of a pocket looks. An empty one is nearly plain.
+export function detail(src, { cx, cy, w }) {
+  const p = patch(src, cx, cy, w * .8); let s = 0, n = 0;
+  for (let y = 0; y < PH; y++) for (let x = 1; x < PW; x++) { const o = (y * PW + x) * 3; s += Math.abs(p[o + 1] - p[o - 2]); n++; }
+  return s / n;
+}
