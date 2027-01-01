@@ -1,4 +1,5 @@
 import * as db from './store.js';
+import * as net from './net.js';
 export const state = { status: 'off', at: 0, error: '' };
 let conf = null, running = null, again = false, timer = 0, backoff = 0;
 
@@ -47,7 +48,7 @@ export function now() {
   return running = loop().finally(() => { running = null; if (again) { again = false; soon(500); } });
 }
 async function loop() {
-  if (!navigator.onLine) return set('offline');
+  if (!net.on()) return set('offline');
   set('busy');
   try {
     for (let i = 0; i < 500 && conf; i++) {
@@ -67,11 +68,11 @@ async function loop() {
     backoff = 0; set('ok');
   } catch (e) {
     const net = e.name === 'AbortError' || e instanceof TypeError || e instanceof SyntaxError;
-    set(navigator.onLine ? 'error' : 'offline', net ? "Couldn't reach Google Drive. Trying again shortly." : e.message);
+    set(net.on() ? 'error' : 'offline', net ? "Couldn't reach Google Drive. Trying again shortly." : e.message);
     backoff = Math.min(300000, (backoff || 5000) * 2); soon(backoff);
   }
 }
 db.bus.addEventListener('local', () => soon());
-addEventListener('online', () => soon(200));
+addEventListener('online', () => soon(200)); db.bus.addEventListener('net', () => now());
 document.addEventListener('visibilitychange', () => { if (!document.hidden || state.status === 'wait') now(); else soon(0); });
 setInterval(() => { if (!document.hidden && conf && state.status === 'ok') now(); }, 30000);

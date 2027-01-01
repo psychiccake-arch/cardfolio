@@ -109,3 +109,4 @@ progress{width:100%;height:12px;accent-color:var(--gold)}.menu button[aria-press
 @media (orientation:landscape) and (max-height:560px){.scan[open]{flex-direction:row}.under{width:44%;max-height:none}.scan>header{right:44%}h1{font-size:26px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .pickbar>p{flex:1 0 100%;margin:0}
+.ready{list-style:none;padding:0;display:grid;gap:10px}.ready li{display:flex;gap:10px;align-items:center;opacity:.75}.ready li.ok{opacity:1}.ready li.ok .ic{color:var(--gold)}.special{max-width:100%}

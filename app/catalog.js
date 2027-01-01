@@ -1,6 +1,7 @@
 // Every known card: names, sets, pictures and prices. Lists come with the app, so search
 // works offline. Pictures and prices come from TCGdex (tcgdex.net). New sets are learned on the device.
 import * as db from './store.js';
+import * as net from './net.js';
 import { NF, ND, project, pack } from './match.js';
 const API = 'https://api.tcgdex.net/v2/en/';
 export const sets = [], list = [], byId = new Map(); // US sets, every card that can be searched, and both by id
@@ -22,7 +23,7 @@ const grow = (cards, add) => { base.push(...cards); baseCodes = join([baseCodes,
 export const extend = async (add, cards) => { const c = await ready(); [cards].flat().forEach(x => lessons.add(x)); grow([cards].flat(), add); compose(c); };
 const load = l => { if (!packs.has(l)) packs.set(l, (async () => {
   const [j, b] = await Promise.all([fetch(`data/${l}.json`).then(r => r.json()), fetch(`data/${l}.bin`).then(r => r.arrayBuffer())]), cards = [], dir = l === 'zh' ? 'zh-tw' : l;
-  for (const [id, name, serie, era, total, all, cs] of j.sets) { const s = { id, name, serie, era, total, all, cards: [] }; for (const [no, n, pic, native] of cs) { const c = { cid: `${l}~${id}-${no}`, n, no, raw: no, set: s, sn: serie === 'promo' ? name : `${id} ${name}`, img: pic === 1 ? `https://assets.tcgdex.net/${dir}/${serie}/${id}/${no}` : '', key: '', lang: l, nn: native || n }; list.push(c); byId.set(c.cid, c); if (pic) cards.push(c); } }
+  for (const [id, name, serie, era, total, all, cs] of j.sets) { const s = { id, name, serie, era, total, all, cards: [] }; for (const [no, n, pic, native] of cs) { const c = { cid: `${l}~${id}-${no}`, n, no, raw: no, set: s, sn: serie === 'promo' || serie === 'x' ? name : `${id} ${name}`, img: pic === 1 ? `https://assets.tcgdex.net/${dir}/${serie}/${id}/${no}` : pic?.[0] === 'x' ? place(pic) : '', key: '', lang: l, nn: native || n }; list.push(c); byId.set(c.cid, c); if (pic) cards.push(c); } }
   const mine = (await db.kvGet('mine') || []).filter(m => m.cid.startsWith(l + '~') && byId.has(m.cid)), F = new Float32Array((await ready()).P); cards.push(...mine.map(m => byId.get(m.cid))); mine.forEach(m => lessons.add(byId.get(m.cid)));
   const p = { cards, codes: join([new Int8Array(b), ...mine.map(m => pack(project(m.f, F)))]) }; packs.set(l, p); return p;
 })().catch(e => { packs.delete(l); throw e; })); return packs.get(l); };
@@ -39,15 +40,26 @@ export const as = (c, l = lang) => { if (!l || !c || c.lang || c.own) return c; 
 let kinGen = -1, kinOf = new Map(), nums;
 export function family(row) {
   if (kinGen !== gen) { kinGen = gen; kinOf = new Map(); nums = join([baseCodes, ...live_.map(l => packs.get(l).codes)]); } if (kinOf.has(row)) return kinOf.get(row);
-  const n = rows.length, l = [], len = i => { let s = 0; for (let k = i * ND, e = k + ND; k < e; k++) s += nums[k] * nums[k]; return Math.sqrt(s); }, own = len(row), o = row * ND;
-  for (let i = 0; i < n; i++) { let s = 0; for (let k = 0, p = i * ND; k < ND; k++, p++) s += nums[p] * nums[o + k]; if (i !== row && s < .8 * own * 127 * 2) continue; const v = i === row ? 1.1 : s / own / len(i); if (v > .8 && !rows[i].own && imgOf(rows[i])) l.push([i, v]); }
+  const n = rows.length, l = [], len = i => { let s = 0; for (let k = i * ND, e = k + ND; k < e; k++) s += nums[k] * nums[k]; return Math.sqrt(s); }, own = len(row), o = row * ND, old = new Map(), { n: name, lang: mine } = rows[row];
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = 0, p = i * ND; k < ND; k++, p++) s += nums[p] * nums[o + k]; const kin = rows[i].n === name && rows[i].lang !== mine; if (i !== row && !kin && s < .8 * own * 127 * 2) continue; const v = i === row ? 1.1 : s / own / len(i); if (rows[i].own || !imgOf(rows[i])) continue; if (v > .8) l.push([i, v]); else if (kin && v > .62 && v > (old.get(rows[i].lang)?.[1] || 0)) old.set(rows[i].lang, [i, v]); }
+  // Older cards differ more between languages: other foil, other layout. Then the name has to be the same too.
+  for (const [k, x] of old) if (!l.some(([i]) => rows[i].lang === k)) l.push(x);
   const few = new Map(); for (const [i] of l.sort((a, b) => b[1] - a[1])) { const k = rows[i].lang || 'en', t = few.get(k) || []; if (t.length < 2) few.set(k, [...t, i]); }
   const f = few.size > 1 ? [...few.values()].flat().sort((a, b) => a - b) : []; kinOf.set(row, f); return f;
 }
+// What to compare the text with: the family, or just the US card when no other language is known.
+export const group = row => { const f = family(row), c = rows[row]; return f.length ? f : c && !c.lang && !c.own && imgOf(c) ? [row] : []; };
+// The same card in another language: the real one if a list has it, otherwise the US card standing in.
+export function sibling(cid, l) {
+  const row = rows.findIndex(c => c.cid === cid), f = row < 0 ? [] : family(row), hit = f.find(i => (rows[i].lang || '') === l); if (hit != null) return rows[hit];
+  const us = f.map(i => rows[i]).find(c => !c.lang) || (isJp(cid) ? null : byId.get(cid)); return us ? l ? as(us, l) : us : null;
+}
+export const reprints = c => { const row = rows.indexOf(c); return row < 0 ? [] : family(row).filter(i => i !== row && rows[i].lang === c.lang).map(i => rows[i]); };
 // A family is talked about by its first row, which is the US card if there is one.
 export const head = row => family(row)[0] ?? row;
-// What the text said: a row, or 0 for none of the known languages.
-export const printed = (f, won) => { if (won != null) return rows[won]; const us = f.map(i => rows[i]).find(c => !c.lang); return us && as(us, f.some(i => rows[i].lang === 'zh') ? 'xx' : 'zh'); };
+// What the text said: a row, or null for none of the known languages. Then it is most likely Japanese, the
+// language with the most cards no list has a picture of, then Chinese.
+export const printed = (f, won) => { if (won != null) return rows[won]; const us = f.map(i => rows[i]).find(c => !c.lang); return us && as(us, ['ja', 'zh', 'xx'].find(l => !f.some(i => rows[i].lang === l))); };
 export const foreign = c => !!(c.lang || c.as);
 // Pictures come from three places. cards.json says which: 1 is TCGdex, 'p/...' and 'x/...' fill its gaps.
 const place = (pic, serie, set, no) => !pic ? '' : pic === 1 ? `https://assets.tcgdex.net/en/${serie}/${set}/${no}` : (pic[0] === 'p' ? 'https://images.pokemontcg.io/' : 'https://images.scrydex.com/pokemon/') + pic.slice(2);
@@ -106,7 +118,7 @@ let saving; const keep = () => { clearTimeout(saving); saving = setTimeout(() =>
 const step = () => { while (live < 4 && queue.length) { live++; queue.shift()().finally(() => { live--; step(); }); } };
 export function details(cid, maxAge = 7 * 864e5) {
   const h = info7.get(cid); if (h && Date.now() - h.at < maxAge) return Promise.resolve(h);
-  if (isOwn(cid) || isJp(cid) || !byId.has(cid) || !navigator.onLine) return Promise.resolve(h || null);
+  if (isOwn(cid) || isJp(cid) || !byId.has(cid) || !net.on()) return Promise.resolve(h || null);
   if (!waiting.has(cid)) waiting.set(cid, new Promise(ok => { queue.push(async () => {
     try {
       const r = await fetch(API + 'cards/' + cid, { signal: AbortSignal.timeout(15000) }), j = await r.json(), v = j.variants || {}, p = {};
@@ -117,9 +129,32 @@ export function details(cid, maxAge = 7 * 864e5) {
   }); step(); }));
   return waiting.get(cid);
 }
+// The daily price list: TCGplayer prices of US and Japanese cards, made by tools/prices.py on GitHub. Kept on the
+// device, so there are prices without internet, also for cards nobody owns yet. Numbers are in the order of
+// VERSIONS. A negative one is an asking price: the card is for sale, but has no recent sales.
+const BOOK = 'https://raw.githubusercontent.com/psychiccake-arch/cardfolio/prices/prices.json'; let book = null, asked = 0;
+export const bookDate = () => book?.at || 0;
+export async function prices(force) {
+  if (!book) { const b = await db.kvGet('book'); if (b) { book = b; db.bus.dispatchEvent(new Event('prices')); } }
+  if (!net.on() || !force && (Date.now() - bookDate() < 26 * 36e5 || Date.now() - asked < 36e5)) return !!book; asked = Date.now();
+  try { const r = await fetch(BOOK, { signal: AbortSignal.timeout(60000) }); if (!r.ok) return !!book; const b = await r.json(); if (!b.p || !b.at) return !!book; book = b; await db.kvSet('book', b); db.bus.dispatchEvent(new Event('prices')); } catch { /* keep the old one */ } return !!book;
+}
+const look = (part, cid) => { if (!book || !cid) return; for (let i = cid.lastIndexOf('-'); i > 0; i = cid.lastIndexOf('-', i - 1)) { const s = part[cid.slice(0, i)]; if (s) return s[decodeURIComponent(cid.slice(i + 1))] || s[cid.slice(i + 1)]; } };
+const listed = cid => look(book?.p, cid);
+// Prints that look like the normal card but carry a stamp, or another border or back: [name, price].
+export const specials = cid => Object.entries(look(book?.x, cid) || {});
+// The versions a card comes in. Without internet the price list knows them too.
+export const kinds = (cid, d) => { const a = listed(cid), l = d?.v?.length ? d.v : VERSIONS.filter((_, i) => a?.[i]); return l.length ? l : ['Normal']; };
+function found(c) {
+  if (c.lang && !isJp(c.cid)) return null; // US prices say nothing about a foreign card
+  const x = look(book?.x, c.cid)?.[c.v]; if (x) return x;
+  const a = listed(c.cid); if (!a) return null; const i = VERSIONS.indexOf(c.v || 'Normal'), any = a.filter(Boolean); return a[i] || (any.length === 1 ? any[0] : null);
+}
+// True when the price is only what sellers ask.
+export const asking = c => c.val == null && found(c) < 0;
 export function price(c) {
-  if (c.val != null) return c.val;
-  if (c.lang) return null; // US prices say nothing about a foreign card
+  if (c.val != null) return c.val; const f = found(c); if (f) return Math.abs(f);
+  if (c.lang) return null;
   const d = info7.get(c.cid); if (!d) return null;
   for (const k of KEYS[c.v] || []) if (d.p[k] != null) return d.p[k];
   const any = Object.values(d.p); return any.length === 1 ? any[0] : null;
@@ -131,7 +166,7 @@ export const total = cs => cs.reduce((s, c) => s + (price(c) || 0), 0);
 // ---- new sets ----
 // Once a day, asks for the list of sets. Unknown ones are downloaded and learned by the camera worker.
 export async function news(learn, say) {
-  const core_ = await ready(); if (!navigator.onLine || (await db.kvGet('lookedv') === version && Date.now() - (await db.kvGet('looked') || 0) < 864e5)) return 0;
+  const core_ = await ready(); if (!net.on() || (await db.kvGet('lookedv') === version && Date.now() - (await db.kvGet('looked') || 0) < 864e5)) return 0;
   const now = await (await fetch(API + 'sets')).json(), skip = await db.kvGet('skipsets') || {}, got = (await db.kvGet('learned') || []).filter(m => m.v === version); let n = 0;
   for (const b of now.filter(s => !sets.some(x => x.id === s.id) && !(skip[s.id] > Date.now())).slice(-6)) {
     const s = await (await fetch(API + 'sets/' + encodeURIComponent(b.id))).json();

@@ -3,6 +3,7 @@ import * as db from './store.js';
 import * as inv from './inv.js';
 import * as cat from './catalog.js';
 import * as sync from './sync.js';
+import * as net from './net.js';
 import { learn } from './camera.js';
 import { coverCanvas, FONTS } from './covers.js';
 import { studio, COLORS } from './studio.js';
@@ -22,7 +23,7 @@ const drawNav = () => nav.replaceChildren(...TABS.map(([k, l, i]) => { const b =
 function go(k) { bk?.stop(); bk = null; openId = null; moving = checking = null; tab = k; document.body.dataset.tab = k; drawNav(); draw(); main.scrollTop = 0; }
 const scan = o => { scanner(o); };
 function draw() { if (openId) return; ({ binders: shelf, cards: cardsTab, trades: tradesTab, more: moreTab })[tab](); }
-const syncBtn = () => { const b = el('button', { type: 'button', class: 'sync', onclick: syncSheet }, icon('cloud'), el('b')); setTimeout(showSync); return b; };
+const syncBtn = () => { const b = el('button', { type: 'button', class: 'sync', onclick: () => net.off() ? offSheet() : syncSheet() }, icon('cloud'), el('b')); setTimeout(showSync); return b; };
 const worth = l => { const v = cat.total(l); return n(l.length, 'card') + (v ? `, worth about ${cat.money(v)}` : ''); };
 const head = (t, ...x) => el('header', { class: 'head' }, el('h1', {}, t), el('div', { class: 'grow' }), ...x);
 
@@ -177,19 +178,31 @@ function entry(e) {
 function moreTab() {
   const it = (t, s, i, f) => el('button', { type: 'button', class: 'item', onclick: f }, icon(i), el('span', {}, el('b', {}, t), el('small', {}, s)));
   main.replaceChildren(head('More', syncBtn()), el('div', { class: 'items' },
-    it('Google Drive sync', 'Save to your own Google account and use every device', 'cloud', syncSheet), it('How to use Cardfolio', 'Scanning, binders, trades and checking', 'find', help),
+    it('Google Drive sync', 'Save to your own Google account and use every device', 'cloud', syncSheet), it('Offline mode', net.off() ? 'On. Nothing uses the internet' : 'For card shows and places with bad internet', 'lock', offSheet), it('How to use Cardfolio', 'Scanning, binders, trades and checking', 'find', help),
     it('Save a backup file', 'One file with every card, binder and photo', 'up', async () => { const f = new File([await inv.backup()], `Cardfolio ${new Date().toISOString().slice(0, 10)}.json`, { type: 'application/json' }); saveFile(f); }),
     it('Bring back a backup', 'Adds what is in the file to what is here', 'undo', () => { const i = el('input', { type: 'file', accept: '.json,application/json' }); i.onchange = async () => { try { await inv.restore(await i.files[0].text()); toast('Backup restored'); } catch (e) { toast(e instanceof SyntaxError ? 'That is not a Cardfolio backup.' : e.message); } }; i.click(); }),
     it('Save a card list', 'A spreadsheet of what you own', 'cards', () => { const q = s => { s = String(s ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return `"${s.replace(/"/g, '""')}"`; }, rows = [['Name', 'Set', 'Number', 'Version', 'Condition', 'Grade', 'Value', 'Where', 'Added', 'Note'], ...inv.alive().sort(BY.Name).map(c => [c.n, c.sn, c.no, c.v, c.q, c.gr ? `${c.gr.by} ${c.gr.g}` : '', cat.price(c) ?? '', inv.where(c), day(c.at), c.note])]; saveFile(new File(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], 'Cardfolio cards.csv', { type: 'text/csv' })); })),
-    el('p', { class: 'hint' }, 'Card pictures, names and prices come from TCGdex. Prices are TCGplayer market prices and only a guide. Cardfolio is a family project and is not connected with Nintendo, The Pokémon Company or any card maker.'));
+    el('p', { class: 'hint' }, 'Card names and pictures come from TCGdex, Pokémon TCG API and Scrydex. Prices are TCGplayer prices by way of TCGCSV, updated once a day, and only a guide. For a graded card, set your own value. Cardfolio is a family project and is not connected with Nintendo, The Pokémon Company or any card maker.'));
 }
 const saveFile = f => { const u = URL.createObjectURL(f), a = el('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
 const help = () => sheet('How to use Cardfolio', ...[['Scan cards in', 'Tap Scan and hold one card inside the frame. When the right card shows, tap Add. Turn on "Add on its own" to go through a stack without tapping. No picture is taken.'], ['Traded a card?', 'Use Trades and scan both sides, or tap Scan, then Take out. The pocket stays empty and remembers what was there, so no other card shifts.'], ['Added one by mistake?', 'Tap the card, then Delete. For many at once, open Cards, tap Choose, pick them or tap All, then Delete. Deleted cards leave no trace, so use Take out for cards you traded or lost.'], ['Forgot to take one out?', 'Open the binder, turn to the inside cover and tap "Compare with the real binder". Go through it beside the real one and tap whatever is not there.'], ['Doubles', 'Copies of a card share one pocket with a number on it. Tap it to see each one. You can turn this off for a binder when you customize it.'], ['Organize a binder', 'Tap the lines at the top of a binder to show it A to Z, by set, by value or by age. Switching back to your own order puts every card where it was.'], ['Move cards', 'Hold a card in the binder until it lifts, turn pages if you need to, then tap a pocket. A card already there swaps places.'], ['Estimate a PSA grade', 'Tap a card, then "Estimate the PSA grade", and show the back of the card out of its sleeve. It looks for worn corners and edges and guesses the number. It is only a guess: PSA also checks things a phone cannot see.'], ['Japanese, Chinese and other cards', 'The scanner reads the text on the card and picks the language itself. If it gets one wrong, choose the card language in the scanner. If no list has the card, it shows the US card with the same picture and says so.'], ['Cards in a PSA case', 'Hold the case so the label shows. The grade is read from the label and saved with the card.'], ['Scan whole pages', 'Open a binder, tap Scan, then "Whole pages at once". Hold the phone over the page so it fits the grid, then tap Next page and turn it. At the end you get a list: what is new, what is gone and what moved. Nothing changes until you agree.'], ['The scanner is not sure', 'When it shows "Is it one of these?", tap the right card. After adding a card it did not know, tap "Teach the scanner this card" and it will know it next time. Cards you added by hand, like Topps or sports cards, can be taught too: open the card and tap the same button.'], ['Make it yours', 'Tap the pencil on a binder, then "Design the cover" to draw, or add words, stickers, photos and card art.'], ['Reprints and shiny versions', 'Some pictures are printed on several cards, and the camera cannot tell a reverse holo. Check the small number and choose the version.']].flatMap(([t, p]) => [el('h3', {}, t), el('p', {}, p)]));
 
+// ---------- offline ----------
+async function offSheet() {
+  const list = el('ul', { class: 'ready' }), bar = el('p', { class: 'hint', role: 'status' }), foot = el('footer', {}), d = sheet('Offline mode', el('p', {}, 'Scan, check prices, add and trade without internet. Everything is saved on this device and goes to Google Drive when you turn offline mode off again.'), list, bar, foot);
+  const pics = () => inv.alive().filter(c => !c.ph && cat.imgOf(c)).map(c => cat.src(cat.imgOf(c)));
+  const draw = async () => {
+    await cat.ready(); await cat.prices(); const x = await net.need(pics()), total = new Set(pics()).size, at = cat.bookDate(), li = (ok, t) => el('li', { class: ok ? 'ok' : '' }, icon(ok ? 'check' : 'clock'), el('span', {}, t));
+    list.replaceChildren(li(true, 'The scanner and all card lists'), li(at, at ? `Prices from ${day(at)}` : 'Prices'), li(!x.reader.length, 'Reading PSA labels'), li(!x.pics.length, `Pictures of your cards: ${total - x.pics.length} of ${total}`));
+    const left = x.reader.length + x.pics.length + !at, get = async () => { foot.replaceChildren(); bar.textContent = 'Downloading…'; await cat.prices(true); const bad = await net.fetchAll(x, (a, b) => bar.textContent = `Downloading ${a} of ${b}`); bar.textContent = bad ? `${n(bad, 'file')} did not download. Try again on better internet.` : 'Ready. You can go offline now.'; };
+    foot.replaceChildren(...(net.off() ? [btn('Turn offline mode off', () => { net.setOff(false); d.close(); redraw(); toast('Online again'); }, { class: 'primary' })] : [left && navigator.onLine ? btn('Only download', async () => { await get(); draw(); }) : '', btn(left && navigator.onLine ? 'Download and turn on' : 'Turn on', async () => { if (left && navigator.onLine) await get(); net.setOff(true); d.close(); redraw(); toast('Offline mode is on'); }, { class: 'primary' })]).filter(Boolean));
+  }; const redraw = () => { if (!openId) go(tab); showSync(); }; draw();
+}
+
 // ---------- sync ----------
 const LABEL = { off: 'Set up sync', wait: 'Syncing', busy: 'Syncing', ok: 'Synced', offline: 'Offline, saved here', error: 'Sync problem' };
-const showSync = () => document.querySelectorAll('.sync').forEach(b => { b.dataset.s = sync.state.status; b.querySelector('b').textContent = LABEL[sync.state.status]; });
-db.bus.addEventListener('sync', showSync);
+const showSync = () => document.querySelectorAll('.sync').forEach(b => { b.dataset.s = sync.state.status; b.querySelector('b').textContent = net.off() ? 'Offline mode' : LABEL[sync.state.status]; });
+db.bus.addEventListener('sync', showSync); db.bus.addEventListener('net', () => { showSync(); if (net.on()) cat.ready().then(prices).catch(() => {}); });
 const copy = async (t, msg) => { try { await navigator.clipboard.writeText(t); toast(msg); } catch { sheet('Copy this', el('textarea', { class: 'raw', value: t, readOnly: true, onfocus: e => e.target.select() })); } };
 let scriptText = '', key = '';
 async function syncSheet() {
@@ -207,7 +220,7 @@ async function syncSheet() {
 
 // ---------- start ----------
 const refreshSoon = () => { clearTimeout(rt); rt = setTimeout(() => { if (openId) bk?.redraw?.(); else if (!main.contains(document.activeElement) || !/INPUT|SELECT/.test(document.activeElement.tagName)) draw(); }, 30); };
-let rt; const prices = () => { for (const i of new Set(inv.alive().map(c => c.cid).filter(Boolean))) cat.details(i); }; let pt;
+let rt; const prices = () => { cat.prices(); for (const i of new Set(inv.alive().map(c => c.cid).filter(Boolean))) cat.details(i); }; let pt;
 inv.bus.addEventListener('change', () => { refreshSoon(); clearTimeout(pt); pt = setTimeout(() => cat.ready().then(prices).then(enroll).catch(() => {}), 400); }); db.bus.addEventListener('prices', () => { if (!picked && !moving && !checking && !document.querySelector('dialog[open]')) refreshSoon(); });
 await Promise.all([inv.init(), cat.loadPrices()]); deal = { ...blank(), ...await db.kvGet('trade') };
 go('binders'); sync.init(); navigator.storage?.persist?.(); document.body.dataset.ready = 1;

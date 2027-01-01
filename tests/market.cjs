@@ -1,0 +1,18 @@
+// The daily price list, special prints, and offline mode.
+const { run, ok, binder, add, pic, open } = require('./lib.cjs');
+run('market', async s => {
+  s.book = { at: Date.now() - 1000, p: { 'ja~si': { 10: [277.44] }, 'ja~pcgp': { 80: [-190] }, ex15: { 101: [0, 0, 2999.99] }, base1: { 4: [0, 0, 1019] } }, x: { ex15: { 101: { 'World Championship 2008, Dylan Lefavour': 450 } } } };
+  const p = await s.device(), b = await binder(p, 'Show'); await p.evaluate(async () => { const c = await import('./catalog.js'); await c.ready(); await c.use('auto'); await c.prices(true); });
+  const price = c => p.evaluate(async c => { const k = await import('./catalog.js'); return [k.price(c), k.asking(c)]; }, c);
+  ok((await price({ cid: 'ja~si-10', lang: 'ja', v: 'Normal' }))[0] === 277.44, 'a Japanese card has its own price'); const ask = await price({ cid: 'ja~pcgp-80', lang: 'ja', v: 'Normal' }); ok(ask[0] === 190 && ask[1], 'an asking price is named as one', ask);
+  ok((await price({ cid: 'si1-1', lang: 'ja', v: 'Normal' }))[0] === null, 'a US card standing in for a Japanese one has no price'); ok((await price({ cid: 'ex15-101', v: 'Holo' }))[0] === 2999.99 && (await price({ cid: 'ex15-101', v: 'World Championship 2008, Dylan Lefavour' }))[0] === 450, 'the deck version of a card has its own price'); ok((await price({ cid: 'ja~si-10', lang: 'ja', val: 5 }))[0] === 5, 'your own value wins');
+  // The scanner offers the special print.
+  await p.click('.scanbtn'); await p.evaluate(u => window.hold(u), pic('ex15-101')); await p.waitForSelector('.found .special', { timeout: 20000 }); await p.selectOption('.found .special', { index: 1 }); ok(/450/.test(await p.textContent('.found .top')), 'the scanner shows the price of the special print', await p.textContent('.found .top')); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/m1.png' });
+  await p.click('.found .add'); await p.waitForFunction(async () => (await import('./inv.js')).alive().length === 1); ok(await p.evaluate(async () => (await import('./inv.js')).alive()[0].v) === 'World Championship 2008, Dylan Lefavour', 'it is saved as that print'); await p.click('dialog.scan header button');
+  // Offline mode.
+  await p.click('#nav >> text=More'); await p.click('text=Offline mode'); await p.waitForSelector('.ready li >> nth=3'); ok(/0 of 1/.test(await p.textContent('.ready')), 'it says what is missing', await p.textContent('.ready')); await p.click('text=Download and turn on'); await p.waitForFunction(() => localStorage.getItem('offline') === '1', null, { timeout: 30000 });
+  const need = await p.evaluate(async () => { const n = await import('./net.js'), i = await import('./inv.js'), c = await import('./catalog.js'); return n.need(i.alive().map(x => c.src(c.imgOf(x)))); }); ok(!need.reader.length && !need.pics.length, 'the label reader and pictures are on the device', need);
+  let calls = 0; p.on('request', q => { if (/api\.tcgdex|githubusercontent|\/exec/.test(q.url())) calls++; }); await p.reload(); await p.waitForSelector('body[data-ready]'); await add(p, ['base1-4'], b); await p.waitForTimeout(1500);
+  ok(calls === 0, 'nothing asks the internet in offline mode', calls); ok((await price({ cid: 'base1-4', v: 'Holo' }))[0] === 1019, 'prices still work, also for a new card'); ok(/Offline mode/.test(await p.textContent('.sync')), 'the top of the screen says so');
+  await p.click('.sync'); await p.click('button:has-text("Turn offline mode off")'); ok(await p.evaluate(() => localStorage.getItem('offline')) === '0', 'and it can be turned off there'); await p.waitForTimeout(1200); ok(calls > 0, 'then prices are looked up again');
+});

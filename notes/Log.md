@@ -1,4 +1,14 @@
 # Log
+## December 31, 2026, older Japanese cards, daily prices, offline mode
+- A Japanese Southern Islands Mew showed as the English card. The Japanese list had no pictures before Sword & Shield. Scrydex has them from 1996 on, so about 13,000 Japanese cards gained one (`tools/fetch_ja_more.py`).
+- When only one language of a picture is known, the text is now checked too. One tap in the scanner switches between English, Japanese and Chinese, and saved cards have a Language choice.
+- Daily prices: a GitHub job makes one file a day with prices for US and Japanese cards. The CoroCoro Shining Mew has one now. Works without internet, also for cards nobody owns.
+- Special prints (World Championship decks, Toys R Us, GameStop, prize packs, Shadowless) can be chosen as a version, with their own price. The Mew Star from a championship deck is worth about $450, the normal one about $3,000.
+- Offline mode, for card shows: downloads what is missing, then uses no internet until it is turned off.
+- Many names in the Japanese list were garbled (Oddish was "strange"). They now come from the same US picture or from the price list.
+- Found while building: US and Japanese sets share short ids such as xy10, which mixed up names. Fixed, and the build now lists names that disagree with the picture.
+- Added from real cards, as numbers only: two Bandai Carddass Mew Prisms, red and green.
+
 ## December 31, 2026, delete cards
 - Cards can be deleted: on the card, from the Take out window, or many at once with Cards, Choose, All. Until now they could only be taken out, which is wrong for test cards.
 

@@ -36,3 +36,11 @@ export function lean(live, a, b, diff = differ(a, b)) {
   let A = 0, B = 0, d = 0, t = 0, n = 0; for (const [x, y, w] of diff) { A += w * near(live, a, x, y); B += w * near(live, b, x, y); d += w; }
   for (const [x, y] of diff.same) { t += near(live, a, x, y); n++; } return { v: d ? (A - B) / d : 0, e: d, own: d && n > 3 ? Math.max(A, B) / d / Math.max(.05, t / n) : 1, art: n ? t / n : 0 };
 }
+// Only one language is known, and its picture is a. How well the text fits it compared with the drawing: about 1 when
+// the card is in that language, much less when it is in another. Nothing if the drawing itself can't be seen well.
+// Title and text are both asked, and the better one counts, because foil or glare often spoils one of them.
+export function alone(live, a) {
+  const q = { title: [], text: [], art: [] };
+  for (let y = 4; y + BH < H - 4; y += BH / 2) for (let x = 7; x + BW < W - 5; x += BW) { const Y = (y + BH / 2) / H, X = (x + BW / 2) / W, k = Y < .115 && X > .15 && X < .62 ? 'title' : Y > .53 && Y < .97 ? 'text' : Y > .17 && Y < .48 ? 'art' : '', v = k && near(live, a, x, y); if (k && v != null) q[k].push(v); }
+  const mean = l => l.length > 2 ? l.reduce((s, v) => s + v, 0) / l.length : -1, art = mean(q.art); return art < .55 || !q.text.length ? null : Math.max(mean(q.title), mean(q.text)) / art;
+}

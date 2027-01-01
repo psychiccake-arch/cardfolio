@@ -11,6 +11,8 @@ async function tongue(src, m, one) {
   const at = M.readAt(src, m, P, codes, one.rows); if (at.s < .45) return null;
   const l = (await Promise.all(one.l.map(async q => ({ ...q, a: await fetchArt(q.u) })))); if (l.some(q => !q.a)) return { lost: true }; const live = T.lift(src, at.m), won = l.map(() => []); let own = 0, art = 0;
   for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { const k = l[i].u + '|' + l[j].u; if (!pairs.has(k)) pairs.set(k, T.differ(l[i].a, l[j].a)); const t = T.lean(live, l[i].a, l[j].a, pairs.get(k)), s = t.e > 1.5 ? t.v : l[i].g === l[j].g ? 9 : 0; if (t.e > 1.5 && l[i].g !== l[j].g) { own = Math.max(own, t.own); art = Math.max(art, t.art); } if (l[i].g !== l[j].g) { won[i].push(s); won[j].push(-s); } else { won[i].tie = (won[i].tie || 0) + (s === 9 ? 0 : s); won[j].tie = (won[j].tie || 0) - (s === 9 ? 0 : s); } }
+  // Measured on pretend views and real cards: cards in the known language stay above .8.
+  if (l.length === 1) { const v = T.alone(live, l[0].a); return v == null ? null : v < .7 ? { none: true, lead: 0 } : { k: l[0].k, lead: v > .8 ? .1 : 0 }; }
   // First the language, then which of its cards.
   const t = l.map((q, i) => ({ k: q.k, g: q.g, lead: Math.min(...won[i]), tie: won[i].tie || 0 })).sort((a, b) => b.lead - a.lead), best = t.filter(q => q.g === t[0].g).sort((a, b) => b.tie - a.tie)[0];
   return { k: best.k, lead: t[0].lead, none: own > 0 && own < .56 && art > .6 && t[0].lead < .08 };

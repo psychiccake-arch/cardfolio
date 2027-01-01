@@ -37,6 +37,7 @@ async function start() {
   srv.device = async (o = {}) => {
     const c = await browser.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, ...o }), p = await c.newPage(); p.setDefaultTimeout(10000);
     await c.route(/^https:\/\/(assets\.tcgdex\.net|images\.pokemontcg\.io|images\.scrydex\.com)\//, async r => { const b = await picture(r.request().url()); b ? r.fulfill({ body: b, contentType: /webp$/.test(r.request().url()) ? 'image/webp' : 'image/png', headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }); });
+    await c.route('https://raw.githubusercontent.com/**', r => srv.book ? r.fulfill({ json: srv.book, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }));
     await c.route('https://api.tcgdex.net/**', r => r.fulfill({ json: /\/sets$/.test(r.request().url()) ? srv.sets || [] : /\/sets\/A9/.test(r.request().url()) ? { id: 'A9', serie: { id: 'tcgp' }, cards: [] } : /\/sets\//.test(r.request().url()) ? srv.set : { variants: { normal: true, reverse: true }, rarity: 'Rare', pricing: { tcgplayer: { normal: { marketPrice: 2.5 }, 'reverse-holofoil': { marketPrice: 4 } } } }, headers: { 'access-control-allow-origin': '*' } }));
     await c.addInitScript(camera); p.on('pageerror', e => srv.errors.push(String(e.stack || e))); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && srv.errors.push(m.text())); await open(p, srv.url); return p;
   };

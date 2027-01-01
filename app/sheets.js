@@ -45,10 +45,16 @@ export function takeOutSheet(ids, then) {
 export function cardSheet(id, { move, scan } = {}) {
   let c = inv.cards.get(id); if (!c) return; const pic = cardPic(c, true), price = el('b', { class: 'price' }), facts = el('p', { class: 'hint' });
   pic.classList.add('big'); pic.onpointermove = e => { const r = pic.getBoundingClientRect(); pic.style.setProperty('--mx', (e.clientX - r.left) / r.width); pic.style.setProperty('--my', (e.clientY - r.top) / r.height); };
-  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}${c.gr && c.val == null ? ' ungraded' : ''}`; facts.textContent = [c.gr && `${c.gr.by} ${c.gr.g}${c.gr.cert ? `, certificate ${c.gr.cert}` : ''}`, !c.gr && c.est && `Estimated PSA ${c.est}`, cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
-  const v = el('select', { 'aria-label': 'Version', onchange: async e => { await inv.edit(id, { v: e.target.value }); c = inv.cards.get(id); val(); } }), vers = l => v.replaceChildren(...[...new Set([...l, c.v].filter(Boolean))].map(x => el('option', { selected: x === c.v }, x))); vers(cat.VERSIONS);
+  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}${c.gr && c.val == null ? ' ungraded' : ''}${cat.asking(c) ? ', asking price' : ''}`; facts.textContent = [c.gr && `${c.gr.by} ${c.gr.g}${c.gr.cert ? `, certificate ${c.gr.cert}` : ''}`, !c.gr && c.est && `Estimated PSA ${c.est}`, cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
+  const v = el('select', { 'aria-label': 'Version', onchange: async e => { await inv.edit(id, { v: e.target.value }); c = inv.cards.get(id); val(); } }), vers = l => v.replaceChildren(...[...new Set([...l, ...cat.specials(c.cid).map(x => x[0]), c.v].filter(Boolean))].map(x => el('option', { selected: x === c.v }, x))); vers(cat.VERSIONS);
   if (c.cid) cat.details(c.cid).then(d => { if (d) { if (d.v.length) vers(d.v); val(); } });
   const q = el('select', { 'aria-label': 'Condition', onchange: e => inv.edit(id, { q: e.target.value }) }, COND.map(x => el('option', { value: x, selected: x === (c.q || '') }, x || 'Not set')));
+  // Wrong language? The real card is used if a list has it, otherwise the US card with the same picture.
+  const tongue = el('select', { 'aria-label': 'Language', onchange: async e => {
+    const l = e.target.value === 'en' ? '' : e.target.value; try { await cat.use(cat.choice(), cat.PACKS); } catch { /* offline: the US card will do */ }
+    const x = cat.sibling(c.cid, l); if (!x) { e.target.value = c.lang || 'en'; return toast('The app does not know this card in that language.'); }
+    await inv.edit(id, { lang: '', ...cat.info(x) }); const m = inv.cards.get(id); if (m.b && inv.where(m) === 'Loose cards') await inv.moveIn([id], m.b); d.close(); cardSheet(id, { move });
+  } }, Object.entries(cat.LANGS).map(([k, l]) => el('option', { value: k, selected: k === (c.lang || 'en') }, l)));
   const note = el('input', { type: 'text', value: c.note || '', placeholder: 'Add a note', 'aria-label': 'Note', onchange: e => inv.edit(id, { note: e.target.value.trim() }) });
   const own = el('input', { type: 'number', inputMode: 'decimal', min: 0, step: '0.01', value: c.val ?? '', placeholder: 'Automatic', 'aria-label': 'Your own value in dollars', onchange: async e => { await inv.edit(id, { val: e.target.value === '' ? null : +e.target.value }); c = inv.cards.get(id); val(); } });
   // A slab from a grading company.
@@ -57,9 +63,9 @@ export function cardSheet(id, { move, scan } = {}) {
   const check = !own_ && !c.lang && btn('Estimate the PSA grade', () => { d.close(); grader(c, async (v, est) => { await inv.edit(id, { q: v, est }); toast(`${c.n}: about PSA ${est}`); cardSheet(id, { move }); }); }, { icon: 'scan', text: true });
   const out = c.st === 'out';
   const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : inv.where(c)),
-    !out && el('div', { class: 'form2' }, !own_ && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), check, learn, el('label', {}, 'Professional grade', byS, gS), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
+    !out && el('div', { class: 'form2' }, !own_ && el('label', {}, 'Language', tongue), !own_ && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), check, learn, el('label', {}, 'Professional grade', byS, gS), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
     el('footer', {}, btn('Delete', () => { d.close(); deleteSheet([id]); }, { class: 'danger' }), out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
-      !cat.imgOf(c) && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
+      (!cat.imgOf(c) || c.lang && !cat.isJp(c.cid)) && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
       btn('Add another', async () => { const { id: i, at, u, st, s, b, from, note: nn, q: qq, gr, est, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
       move && btn('Move', () => { d.close(); move(id); }), btn('Take out', () => { d.close(); takeOutSheet([id]); }, { class: 'primary' })])); return d;
 }
@@ -82,4 +88,4 @@ export function handSheet(add, fill = {}) {
       const key = c => `${c.n}|${c.sn}|${c.no}`.toLowerCase(), old = [...inv.cards.values()].find(c => !c.d && cat.isOwn(c.cid) && key(c) === key(x)); if (old) Object.assign(x, { cid: old.cid, fp: old.fp, ph: x.ph || old.ph }); d.close(); add(x); }, { class: 'primary' }))); name.focus();
 }
 // The usual version of a card, so adding is one tap.
-export async function withVersion(x) { const d = x.cid ? await Promise.race([cat.details(x.cid), new Promise(k => setTimeout(k, 2500))]) : null; return { ...x, v: x.v || d?.v[0] || 'Normal' }; }
+export async function withVersion(x) { const d = x.cid ? await Promise.race([cat.details(x.cid), new Promise(k => setTimeout(k, 2500))]) : null; return { ...x, v: x.v || cat.kinds(x.cid, d)[0] }; }

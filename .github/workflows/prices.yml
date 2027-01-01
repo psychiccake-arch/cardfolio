@@ -1,0 +1,24 @@
+name: Daily prices
+on:
+  schedule: [{ cron: '23 21 * * *' }]  # tcgcsv.com updates once a day around 20:00 UTC
+  push:
+    branches: [main]
+    paths: ['app/data/cards.json', 'app/data/ja.json', 'tools/prices.py', '.github/workflows/prices.yml']
+  workflow_dispatch:
+permissions: { contents: write, actions: write }
+concurrency: { group: prices, cancel-in-progress: false }
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir out && python3 -I tools/prices.py out/prices.json
+      # The branch holds one file and one commit, so the repo does not grow every day.
+      - run: |
+          cd out && git init -q -b prices && git add prices.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'Prices'
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" prices
+      # GitHub stops daily jobs after 60 quiet days. This starts the count again.
+      - run: gh workflow enable prices.yml --repo ${{ github.repository }}
+        env: { GH_TOKEN: '${{ github.token }}' }

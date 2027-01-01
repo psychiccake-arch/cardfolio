@@ -5,7 +5,7 @@ Trading card collection web app (PWA) for a family, mostly Pokémon cards. Live 
 - `app/`: the whole site. Plain ES modules, no build step. `Code.gs.txt` is the Google Apps Script that runs in each owner's account.
 - `app/data/`: card list and fingerprints, made by `tools/`. Never edit by hand.
 - `tests/`: browser tests with a fake camera, fake Drive and fake price data.
-- `tools/`: `fetch.py` downloads card pictures to a work folder, `fetch_more.py` fills gaps from a second source, `build_index.py` makes `app/data` from them.
+- `tools/`: `fetch.py` downloads card pictures to a work folder, `fetch_more.py` fills gaps from a second source, `build_index.py` makes `app/data` from them. `prices.py` runs daily on GitHub (`prices.yml`) and fills the `prices` branch.
 - `notes/`: Obsidian vault with the project notes.
 
 ## After every change
@@ -28,6 +28,9 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - `app/data/ja.*` and `zh.*` use the same projection: run `tools/fetch_foreign.py` and `tools/build_foreign.py` after every `build_index.py`. `tools/promos.json` holds cards no list has, as numbers made by `features()`.
 - Foreign card ids start with the language (`ja~SV2a-006`). A US id with `lang` set means "closest US card".
 - `cat.auto` means the text on the card decides the language (`tongue.js`). Rows with the same picture are a `cat.family()`. `cat.lang` is then ''.
+- Japanese pictures marked `x/...` come from `tools/fetch_ja_more.py`. Names: run `prices.py <out> <work>/tcg` before `build_foreign.py`, which reads the names it writes, and check the "disagree" line it prints.
+- Prices on foreign cards come only from the daily list. Negative means asking price. A special print is saved as the version `v`, by the name in the list.
+- Use `net.on()`, never `navigator.onLine`, so offline mode holds.
 - New pictures only: `build_index.py <folder> codes` keeps the projection, so `v` stays and the foreign lists need no rebuild.
 - `cat.rows` changes when the language does. Never keep row numbers around: compare `cat.gen`.
 - Changing `Code.gs.txt` means every owner must paste and redeploy it by hand, so avoid it.

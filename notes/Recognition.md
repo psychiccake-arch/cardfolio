@@ -1,7 +1,7 @@
 # How the camera knows a card
 1. The app looks at the part of the live picture inside the frame. Frames are thrown away right after.
 2. The card becomes 528 numbers: light and dark shapes compared with their surroundings, plus color. A learned step squeezes those to 128 that hold up under glare, tilt and bad light.
-3. Those are compared with a list of 20,846 English, 4,007 Japanese and 2,146 Chinese cards (stored in the app). The best match has to win several frames in a row.
+3. Those are compared with a list of 20,846 English, 17,271 Japanese and 2,146 Chinese cards (stored in the app). The best match has to win several frames in a row.
 
 It was trained on pretend camera views made from card pictures: tilted, blurry, shiny, dim, in sleeves, too far away, on messy tables.
 
@@ -23,12 +23,14 @@ The first real photo went from 0.54 on a wrong card to 0.81 on the right one.
 
 **Other languages.** Against the US list alone, 240 Japanese cards found the right Pokémon 97% of the time and 240 Chinese cards 98.8%. None of the accepted ones were wrong. These were recent cards, because older ones have no pictures to test with.
 
-**Which language.** The same picture is sold in English, Japanese and Chinese. `tongue.js` takes the known pictures, finds where they differ (the text) and checks which one the real card looks like there. Right in all 900 pretend views (`tools/eval_tongue.py`) and on all real cards tried that exist in more than one list: 4 Japanese, 2 English. If the text fits none of them it says so: Chinese, or another language if the Chinese card is known. The scanner lists for all languages are always on, which did not lower recognition (99.1% with and without).
+**Which language.** The same picture is sold in English, Japanese and Chinese. `tongue.js` takes the known pictures, finds where they differ (the text) and checks which one the real card looks like there. Right in all 900 pretend views (`tools/eval_tongue.py`) and on all real cards tried that exist in more than one list: 4 Japanese, 2 English. If the text fits none of them it says so: Chinese, or another language if the Chinese card is known. The scanner lists for all languages are always on. With the older Japanese cards added, 159 of 160 US cards still found the right card, though 6 first matched its Japanese twin, which the text check then settles. Of 120 Japanese cards, 97% found the right name.
 
 **Limits**
-- The language can only be read when the lists have a picture of the card in two languages. Otherwise the card shows as the language that is known.
+- When only one language of a picture is known, the scanner can tell that the text is different, but not which language it is. It says Japanese then. One tap changes it.
+- Stamps (Toys R Us, GameStop), championship deck borders and signatures are not seen. Choose the special print.
 - Simplified Chinese cards are in no list with pictures. They show as the US card, marked Chinese when the text check can tell.
-- Japanese cards from before Sword & Shield have no pictures. They only scan if a US card shares the artwork, or once taught.
+- Some Japanese sets are in no free source, such as Shiny Star V and Eevee Heroes. Those cards scan if a US card shares the artwork, or once taught.
+- A card in a crinkled, shiny wrapper can be unreadable until the light is off it.
 - Only the front card of a pocket with doubles can be seen.
 - The same picture on two printings looks the same to the camera. Check the number.
 - It cannot tell a reverse holo or 1st Edition. Tap the version.

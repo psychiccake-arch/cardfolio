@@ -16,7 +16,7 @@ export const pockets = (img, job) => new Promise(ok => {
 // Reads the language off cards whose picture is sold in several. jobs: [{ id, row, m }], m says where the card is in img.
 export const tongues = (img, jobs) => new Promise(ok => {
   const id = ++ask, w = worker, g = cat.gen, end = v => { clearTimeout(t); w.removeEventListener('message', on); ok(v); }, on = e => { if (e.data.told === id) end(g === cat.gen ? new Map(e.data.out) : null); }, t = setTimeout(() => end(null), 9000);
-  w.addEventListener('message', on); w.postMessage({ told: id, img, tongues: jobs.map(j => { const f = cat.family(j.row); return { id: j.id, m: j.m, rows: f, l: f.map(i => ({ k: i, g: cat.rows[i].lang || 'en', u: cat.src(cat.imgOf(cat.rows[i])) })) }; }) }, [img.data.buffer]);
+  w.addEventListener('message', on); w.postMessage({ told: id, img, tongues: jobs.map(j => { const f = cat.group(j.row); return { id: j.id, m: j.m, rows: f, l: f.map(i => ({ k: i, g: cat.rows[i].lang || 'en', u: cat.src(cat.imgOf(cat.rows[i])) })) }; }) }, [img.data.buffer]);
 });
 // Adds up what the text looked like. Answers undefined until it is clear, then { won } with a row, or null for none of them.
 export class Votes {
@@ -33,16 +33,17 @@ export const learn = async urls => { await boot(); return new Promise(ok => { wa
 
 export async function start(video, stage, guide, onMatch, onState = () => {}, view = null) { // view: { w, h, frame, zoom } gets the picture itself, for the condition check and whole pages
   await boot();
-  let stream = null, dead = false, busy = false, recent = [], raf = 0, asked = 0, moved = 0, clock = -1, opening = false, tries = 0, rest = 0, onLook = null, onLabel = null, votes = new Map(), told = 0, telling = false, insist = '', label = null, labelAt = 0, sought = 0;
+  let stream = null, dead = false, busy = false, recent = [], raf = 0, asked = 0, moved = 0, clock = -1, opening = false, tries = 0, rest = 0, onLook = null, onLabel = null, votes = new Map(), told = 0, telling = false, unread = false, insist = '', label = null, labelAt = 0, sought = 0;
   const small = document.createElement('canvas'), sx = small.getContext('2d', { willReadFrequently: true });
   const c = document.createElement('canvas'); c.width = view?.w || 168; c.height = view?.h || 224; const x = c.getContext('2d', { willReadFrequently: true });
   const sharp = document.createElement('canvas'), zx = sharp.getContext('2d', { willReadFrequently: true }), Z = 2.1; if (!view) { sharp.width = 168 * Z; sharp.height = 224 * Z; }
   // Which printing of this picture is it? null means: still reading.
   const printing = (row, at) => {
-    const f = cat.family(row), t = performance.now(); if (insist) { const i = f.find(i => cat.rows[i].lang === insist), us = cat.rows[f[0] ?? row]; return i != null ? cat.rows[i] : us.lang ? cat.rows[row] : cat.as(us, insist); }
+    const f = cat.group(row), t = performance.now(); unread = false; if (insist) { const i = f.find(i => cat.rows[i].lang === insist), us = cat.rows[f[0] ?? row]; return i != null ? cat.rows[i] : us.lang ? cat.rows[row] : cat.as(us, insist); }
     if (cat.auto && cat.loading) return null;
     if (!cat.auto || !f.length) return cat.as(cat.rows[row]); const k = f[0]; let q = votes.get(k); if (!q || t - q.seen > 1500) votes.set(k, q = Object.assign(new Votes(), { at: t })); q.seen = t;
     if (at && !telling && !q.lost && t - told > (q.is ? 1500 : 0)) { telling = true; told = t; const [cx, cy, w, a] = at, c = Math.cos(a) * w * Z, s = Math.sin(a) * w * Z; tongues(zx.getImageData(0, 0, sharp.width, sharp.height), [{ id: 0, row: k, m: [c, -s, cx * Z, s, c, cy * Z, 0, 0, 1] }]).then(r => q.add(r?.get(0))).finally(() => telling = false); }
+    if (!q.is && f.length === 1) { unread = !q.lost && t - q.at < 3000; return cat.rows[row]; } // almost always right, so show it, but don't add it unasked yet
     return q.is ? cat.printed(f, q.is.won) || cat.rows[row] : q.lost || t - q.at > 3000 ? cat.rows[k] : null;
   };
   const open = async () => {
@@ -60,8 +61,8 @@ export async function start(video, stage, guide, onMatch, onState = () => {}, vi
     const rank = [...sum].map(([i, s]) => [i, s / recent.length]).sort((a, b) => b[1] - a[1]);
     // Scanning foreign cards: the real one beats the US card with the same picture.
     if (cat.lang && rank[0] && !cat.rows[rank[0][0]].lang) { const j = rank.findIndex(q => cat.rows[q[0]].lang === cat.lang && rank[0][1] - q[1] < SAME); if (j > 0) rank.unshift(...rank.splice(j, 1)); }
-    const [best] = rank, kind = i => !!cat.rows[i]?.lang;
-    const now = e.data.top[0], nm = i => cat.rows[i]?.n, rival = best && rank.find(q => nm(q[0]) !== nm(best[0]) && kind(q[0]) === kind(best[0]))?.[1] || 0,
+    const [best] = rank, kind = i => !!cat.rows[i]?.lang, kin_ = i => cat.family(best[0]).includes(i); // a twin in another language may be spelled differently, and is no rival
+    const now = e.data.top[0], nm = i => cat.rows[i]?.n, rival = best && rank.find(q => nm(q[0]) !== nm(best[0]) && (kind(q[0]) === kind(best[0]) || !kin_(q[0])))?.[1] || 0,
       sure = best && (recent.length >= 3 && best[1] >= SURE && now[1] >= SURE - .04 || recent.length === 5 && best[1] >= MAYBE && best[1] - rival >= LEAD && recent.every(t => t.slice(0, 4).some(q => q[0] === best[0] || nm(q[0]) === nm(best[0]) && t[0] === q)));
     if (!sure) {
       // Not sure: offer the likeliest few, if the same ones keep coming up.
@@ -69,7 +70,8 @@ export async function start(video, stage, guide, onMatch, onState = () => {}, vi
       return onMatch(null, now[1], maybe);
     }
     const card = printing(best[0], e.data.at); if (!card) return; const kin = cat.auto ? cat.family(best[0]).map(i => ({ card: cat.rows[i], s: 0 })) : [], near = rank.slice(1, 7).filter(r => r[1] > .45).map(([i, s]) => ({ card: cat.as(cat.rows[i]), s })).concat(kin).filter((r, i, a) => r.card && r.card !== card && a.findIndex(q => q.card === r.card) === i);
-    onMatch({ card, s: best[1], near: near.map(n => n.card), twin: near.some(n => best[1] - n.s < TWIN && (n.card.lang || '') === (card.lang || '')), steady: recent.length === 5 }, now[1]);
+    const again = card.lang ? cat.reprints(card) : []; // the same picture twice in one foreign language: only the number tells
+    onMatch({ card, s: best[1], near: [...again, ...near.map(n => n.card).filter(x => !again.includes(x))], twin: again.length > 0 || near.some(n => best[1] - n.s < TWIN && (n.card.lang || '') === (card.lang || '')), steady: recent.length === 5 && !unread }, now[1]);
   };
   worker.addEventListener('message', got);
   // Phones stop the camera for calls, other apps, or to save power. Notice, and start it again.

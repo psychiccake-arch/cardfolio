@@ -27,6 +27,14 @@
 
 **What the scanner learns about a hand-added card is saved on the card.** It is a few hundred numbers, not a picture. That way it syncs to the owner's other devices and is in backups, without a change to the Drive script.
 
-**Foreign cards are a choice, not automatic.** A Japanese card and its US twin look the same to the camera, so the person says which language they are scanning. Foreign cards never show a US price, because it would be wrong.
+**Foreign cards never show a US price,** because it would be wrong. Japanese cards have their own.
+
+**Prices are fetched once a day by GitHub, not by each phone.** TCGCSV passes on TCGplayer prices, and asks not to be called from apps. The job (`tools/prices.py`) puts one file on the `prices` branch, always as a single commit. That also gives prices offline. If far fewer cards than usual get a price, the job stops and the old file stays.
+
+**An asking price is named as one.** Without recent sales there is only what sellers ask, which is often too high.
+
+**No automatic prices for graded cards.** No free source has them. The price says "ungraded", and the owner can set a value.
+
+**Offline mode is a switch.** Phones work offline by themselves, but a weak signal is worse than none: everything waits.
 
 **The PSA grade is only believed when the word and the number on the label agree,** or when two looks in a row say the same. The text reader (Tesseract, Apache license) is in `app/ocr` and only downloads when a label is first seen.

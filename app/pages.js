@@ -22,7 +22,7 @@ export function pageScanner(bid, { page = 0 } = {}) {
     if (q.hits >= 2) return { st: 'there' };
     const l = [...q.found.values()].sort((a, z) => z.sum - a.sum), t = l[0];
     // The card in the language its text is in.
-    const say = c => { const f = c.row == null ? [] : cat.family(c.row); return q.votes?.is && f.length && !c.card.lang === !cat.rows[f[0]].lang ? cat.printed(f, q.votes.is.won) || c.card : c.card; };
+    const say = c => { const f = c.row == null ? [] : cat.group(c.row); return q.votes?.is && f.length && !c.card.lang === !cat.rows[f[0]].lang ? cat.printed(f, q.votes.is.won) || c.card : c.card; };
     if (t && t.sure >= 3 && t.sure > (l[1]?.sure || 0) * 2) { const c = say(t), kin = t.row == null || !cat.auto ? [] : cat.family(t.row).map(i => cat.rows[i]), near = [...new Set([...kin, ...l.map(x => x.card).filter(x => x.n === t.card.n)])].filter(x => x !== c); return w && (w[0].cid === t.card.cid || w[0].cid === c.cid) ? { st: 'there' } : { st: 'other', card: c, near, row: t.row, same: l.slice(1).some(x => x.card.n === t.card.n) }; }
     if (q.looks >= 5 && q.plain >= q.looks * .8 && !t?.sure) return { st: 'empty' };
     return { st: 'unread', busy: q.looks >= 5 && q.plain < q.looks * .5, maybe: l.filter(x => x.n >= 3).slice(0, 4).map(x => x.card) };
@@ -59,7 +59,7 @@ export function pageScanner(bid, { page = 0 } = {}) {
     if (busy && performance.now() - busy < 8000 || document.querySelector('dialog.sheet[open]') || !rowsOf) return; if (rowsOf.gen !== cat.gen) return tongues(); const id = busy = performance.now(), t = turn;
     const open = [...Array(k)].map((_, i) => ({ i, want: want(i) ? rowList(want(i)[0].cid) : [], now: judge(cell(i), want(i)) })), left = open.filter(q => !done(q.now)), todo = left.length ? left : open.filter(q => q.now.st === 'empty' && !cell(q.i).say);
     // Pockets whose picture exists in several languages: read the text, on a sharper picture of the same moment.
-    const mute = cat.auto ? open.filter(q => q.now.st === 'other' && q.now.row != null && cat.family(q.now.row).length && !cell(q.i).votes?.is && !cell(q.i).votes?.lost && (cell(q.i).votes?.looks || 0) < 8) : [], big = mute.length ? grab(SHARP) : null; if (!todo.length && !mute.length) { busy = 0; return; }
+    const mute = cat.auto ? open.filter(q => q.now.st === 'other' && q.now.row != null && cat.group(q.now.row).length && !cell(q.i).votes?.is && !cell(q.i).votes?.lost && (cell(q.i).votes?.looks || 0) < 8) : [], big = mute.length ? grab(SHARP) : null; if (!todo.length && !mute.length) { busy = 0; return; }
     const settled = open.some(q => q.now.st === 'there' && !cell(q.i).say), old = last && !settled ? open.filter(q => last[q.i] && last[q.i] !== want(q.i)?.[0].cid).map(q => ({ i: q.i, want: rowList(last[q.i]) })).filter(q => q.want.length).slice(0, 4) : [];
     // A few finished pockets keep telling where the page is while the hand moves.
     const known = open.filter(q => done(q.now) && q.now.st !== 'empty' && !cell(q.i).say).map(q => ({ i: q.i, want: q.now.st === 'other' ? rowList(q.now.card.cid) : q.want })).filter(q => q.want.length); next++;
@@ -73,7 +73,7 @@ export function pageScanner(bid, { page = 0 } = {}) {
       const q = cell(x.i), plain = x.detail < PLAIN; if (!sure) { if (fits > 3 && plain) q.looks += .5, q.plain += .5; continue; }
       if (x.here >= SURE) q.hits += 2; else if (x.here >= FOUND || x.here >= HERE && x.checked) q.hits++;
       if (!x.top) { if (x.here != null) q.looks += .34, plain && (q.plain += .34); continue; }
-      q.looks++; if (plain) q.plain++; const l = x.top.slice(0, 6).map(([row, s]) => [pickCard(x.top, row, s), s]).filter(c => c[0]), best = l[0]?.[1];
+      q.looks++; if (plain) q.plain++; const l = x.top.slice(0, 6).map(([row, s]) => [pickCard(x.top, row, s), s]).filter((c, j, all) => c[0] && all.findIndex(o => o[0]?.cid === c[0].cid) === j), best = l[0]?.[1]; // a card with printings in many languages still counts once
       for (const [card, s] of l) { if (s < GUESS) continue; const f = q.found.get(card.cid) || { card, row: rowOf(card), sum: 0, n: 0, sure: 0 }; f.sum += s; f.n++; if (s >= FOUND && s === best) f.sure += s >= .78 ? 3 : s >= .7 ? 2 : 1; q.found.set(card.cid, f); }
     }
     if (navigator.vibrate && left.length && open.every(q => done(judge(cell(q.i), want(q.i))))) navigator.vibrate(40);
