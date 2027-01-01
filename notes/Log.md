@@ -1,4 +1,10 @@
 # Log
+## December 31, 2026, Japanese and Chinese cards, PSA cases
+- Card language in the scanner, the page scanner and the search. 13,361 Japanese and 7,436 Traditional Chinese cards are listed, 4,006 and 2,146 of them with pictures. Otherwise the US card with the same picture is shown, and named as such.
+- The CoroCoro Shining Mew (May 2001) is in no free list, so it was added from a photo of the real card, as numbers only.
+- PSA cases: the label is found, read on the device, and the grade and certificate number are saved with the card. Tested on a real slab.
+- Found while testing: a taller panel made the camera view smaller, which broke matching for cards taught at another size. Condition and language now share a row.
+
 ## December 31, 2026, hand-added cards can be scanned
 - Cards no database has can be taught to the scanner, from the card itself or right after adding it. Tested with real photos of a graded Topps card and a Bandai Carddass Onix: found in 40 of 40 normal views and about 32 of 40 rough ones, never mistaken for another card.
 

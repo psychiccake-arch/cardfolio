@@ -22,3 +22,7 @@
 **Comparing a binder never changes it by itself.** The camera can be wrong, so it makes a list and the person agrees to it. A card it could not read counts as there. Pages that were not shown are left alone. A card that is loose, missing or in another binder is offered as the same card, so nothing is counted twice.
 
 **What the scanner learns about a hand-added card is saved on the card.** It is a few hundred numbers, not a picture. That way it syncs to the owner's other devices and is in backups, without a change to the Drive script.
+
+**Foreign cards are a choice, not automatic.** A Japanese card and its US twin look the same to the camera, so the person says which language they are scanning. Foreign cards never show a US price, because it would be wrong.
+
+**The PSA grade is only believed when the word and the number on the label agree,** or when two looks in a row say the same. The text reader (Tesseract, Apache license) is in `app/ocr` and only downloads when a label is first seen.

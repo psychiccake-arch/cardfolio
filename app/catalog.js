@@ -3,8 +3,33 @@
 import * as db from './store.js';
 import { NF, ND, project, pack } from './match.js';
 const API = 'https://api.tcgdex.net/v2/en/';
-export const sets = [], list = [], byId = new Map(), rows = []; // rows: fingerprint row -> card
-let core, version;
+export const sets = [], list = [], byId = new Map(); // US sets, every card that can be searched, and both by id
+// rows: fingerprint row -> card, always in step with the codes the camera uses. base is the US list with
+// what this device learned. Japanese and Chinese lists come after it, only while they are in use.
+export let rows = [], lang = localStorage.getItem('scanlang') || '', gen = 0;
+export const LANGS = { '': 'English', ja: 'Japanese', zh: 'Chinese', ko: 'Korean', xx: 'Another language' }, PACKS = ['ja', 'zh'];
+const base = [], packs = new Map(); let core, version, baseCodes, live_ = [], told = () => {};
+export const onRows = f => told = f;
+const join = l => { const t = new Int8Array(l.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of l) { t.set(a, o); o += a.length; } return t; };
+const compose = c => { const on = live_.map(l => packs.get(l)); rows = base.concat(...on.map(p => p.cards)); c.codes = join([baseCodes, ...on.map(p => p.codes)]).buffer; gen++; told(); };
+const grow = (cards, add) => { base.push(...cards); baseCodes = join([baseCodes, add]); };
+// Adds cards the scanner just learned. Cards and numbers go in together, so the two always line up.
+export const extend = async (add, cards) => { const c = await ready(); grow([cards].flat(), add); compose(c); };
+const load = l => { if (!packs.has(l)) packs.set(l, (async () => {
+  const [j, b] = await Promise.all([fetch(`data/${l}.json`).then(r => r.json()), fetch(`data/${l}.bin`).then(r => r.arrayBuffer())]), cards = [], dir = l === 'zh' ? 'zh-tw' : l;
+  for (const [id, name, serie, era, total, all, cs] of j.sets) { const s = { id, name, serie, era, total, all, cards: [] }; for (const [no, n, pic, native] of cs) { const c = { cid: `${l}~${id}-${no}`, n, no, raw: no, set: s, sn: serie === 'promo' ? name : `${id} ${name}`, img: pic === 1 ? `https://assets.tcgdex.net/${dir}/${serie}/${id}/${no}` : '', key: '', lang: l, nn: native || n }; list.push(c); byId.set(c.cid, c); if (pic) cards.push(c); } }
+  const mine = (await db.kvGet('mine') || []).filter(m => m.cid.startsWith(l + '~') && byId.has(m.cid)), F = new Float32Array((await ready()).P); cards.push(...mine.map(m => byId.get(m.cid)));
+  const p = { cards, codes: join([new Int8Array(b), ...mine.map(m => pack(project(m.f, F)))]) }; packs.set(l, p); return p;
+})().catch(e => { packs.delete(l); throw e; })); return packs.get(l); };
+// Chooses the language of the cards being scanned. also: languages of cards we expect to see.
+export async function use(l, also = []) {
+  lang = l; localStorage.setItem('scanlang', l); const c = await ready(), want = [...new Set([l, ...also])].filter(x => PACKS.includes(x)).sort();
+  await Promise.all(want.map(load)); if (lang !== l || want.join() === live_.join()) return; live_ = want; compose(c);
+}
+// A US card standing in for a foreign one with the same picture, when no list has the real one.
+const twins = new Map();
+export const as = (c, l = lang) => { if (!l || !c || c.lang || c.own) return c; const k = l + c.cid; if (!twins.has(k)) twins.set(k, { ...c, as: l }); return twins.get(k); };
+export const foreign = c => !!(c.lang || c.as);
 // Pictures come from three places. cards.json says which: 1 is TCGdex, 'p/...' and 'x/...' fill its gaps.
 const place = (pic, serie, set, no) => !pic ? '' : pic === 1 ? `https://assets.tcgdex.net/en/${serie}/${set}/${no}` : (pic[0] === 'p' ? 'https://images.pokemontcg.io/' : 'https://images.scrydex.com/pokemon/') + pic.slice(2);
 export const src = (img, big) => /pokemontcg\.io/.test(img) ? img + (big ? '_hires.png' : '.png') : /scrydex/.test(img) ? img + (big ? '/large' : '/small') : img + (big ? '/high.webp' : '/low.webp');
@@ -14,7 +39,7 @@ function addSet([id, name, serie, era, total, all, cards], learned) {
   const s = { id, name, serie, era, total, all, cards: [] }; sets.push(s);
   for (const [no, n, pic, row] of cards) {
     const c = { cid: `${id}-${no}`, n, no: decodeURIComponent(no), raw: no, set: s, sn: name, img: place(pic, serie, id, no), key: '' };
-    s.cards.push(c); list.push(c); byId.set(c.cid, c); if (pic && !learned) { c.row = rows.length; rows.push(c); } else if (learned && row) { c.row = rows.length; rows.push(c); }
+    s.cards.push(c); list.push(c); byId.set(c.cid, c); if (learned ? row : pic) base.push(c);
   }
 }
 export const ready = () => core ||= (async () => {
@@ -25,10 +50,12 @@ export const ready = () => core ||= (async () => {
   if (more) for (const m of more) if (!sets.some(s => s.id === m.set[0])) { const t = new Int8Array(all.length + m.codes.length); t.set(all); t.set(m.codes, all.length); all = t; addSet(m.set, true); }
   // Cards this person taught the scanner.
   const mine = (await db.kvGet('mine') || []).filter(m => byId.has(m.cid)), F = new Float32Array(P);
-  if (mine.length) { const t = new Int8Array(all.length + mine.length * ND); t.set(all); mine.forEach((m, i) => { t.set(pack(project(m.f, F)), all.length + i * ND); rows.push(byId.get(m.cid)); }); all = t; }
+  if (mine.length) { const t = new Int8Array(all.length + mine.length * ND); t.set(all); mine.forEach((m, i) => { t.set(pack(project(m.f, F)), all.length + i * ND); base.push(byId.get(m.cid)); }); all = t; }
+  baseCodes = all; rows = base.slice();
   return { P, codes: all.buffer };
 })().catch(e => { core = null; throw e; });
-export const info = c => ({ cid: c.cid, n: c.n, sn: c.sn, no: c.no, img: c.img, ...(c.own ? { ph: c.ph, fp: c.fp } : {}) });
+export const info = c => ({ cid: c.cid, n: c.n, sn: c.sn, no: c.no, img: c.img, ...(foreign(c) ? { lang: c.lang || c.as } : {}), ...(c.own ? { ph: c.ph, fp: c.fp } : {}) });
+export const isJp = cid => !!cid?.includes('~');
 export const isOwn = cid => !!cid?.startsWith('my-');
 // A card the person added by hand and taught, so it can be searched and scanned like the others.
 export function addOwn(x) {
@@ -44,11 +71,11 @@ export async function teach(cid, looks) {
 }
 
 const flat = s => s.normalize('NFD').replace(/[\u0300-\u036f’'.]/g, '').toLowerCase();
-export function search(q, max = 60) {
+export function search(q, max = 60, l = lang) {
   const w = flat(q).split(/[\s/]+/).filter(Boolean); if (!w.length) return [];
   const out = [];
-  for (let i = list.length - 1; i >= 0 && out.length < 400; i--) { const c = list[i]; c.key ||= flat(`${c.n} ${c.sn} ${c.set.id} #${c.no}`) + ' '; if (w.every(t => /^\d+$/.test(t) ? new RegExp(`(^|[ #])0*${+t}(?!\\d)`).test(c.key) : c.key.includes(t))) out.push(c); }
-  const first = flat(q); return out.sort((a, b) => flat(b.n).startsWith(first) - flat(a.n).startsWith(first)).slice(0, max);
+  for (let i = list.length - 1; i >= 0 && out.length < (l ? 1500 : 400); i--) { const c = list[i]; if (c.lang && c.lang !== l) continue; c.key ||= flat(`${c.n} ${c.nn || ''} ${c.sn} ${c.set.id} #${c.no}`) + ' '; if (w.every(t => /^\d+$/.test(t) ? new RegExp(`(^|[ #])0*${+t}(?!\\d)`).test(c.key) : c.key.includes(t))) out.push(c); }
+  const first = flat(q); return out.sort((a, b) => !!b.lang - !!a.lang || flat(b.n).startsWith(first) - flat(a.n).startsWith(first)).slice(0, max).map(c => as(c, l));
 }
 
 // ---- versions and prices ----
@@ -60,7 +87,7 @@ let saving; const keep = () => { clearTimeout(saving); saving = setTimeout(() =>
 const step = () => { while (live < 4 && queue.length) { live++; queue.shift()().finally(() => { live--; step(); }); } };
 export function details(cid, maxAge = 7 * 864e5) {
   const h = info7.get(cid); if (h && Date.now() - h.at < maxAge) return Promise.resolve(h);
-  if (isOwn(cid) || !byId.has(cid) || !navigator.onLine) return Promise.resolve(h || null);
+  if (isOwn(cid) || isJp(cid) || !byId.has(cid) || !navigator.onLine) return Promise.resolve(h || null);
   if (!waiting.has(cid)) waiting.set(cid, new Promise(ok => { queue.push(async () => {
     try {
       const r = await fetch(API + 'cards/' + cid, { signal: AbortSignal.timeout(15000) }), j = await r.json(), v = j.variants || {}, p = {};
@@ -73,6 +100,7 @@ export function details(cid, maxAge = 7 * 864e5) {
 }
 export function price(c) {
   if (c.val != null) return c.val;
+  if (c.lang) return null; // US prices say nothing about a foreign card
   const d = info7.get(c.cid); if (!d) return null;
   for (const k of KEYS[c.v] || []) if (d.p[k] != null) return d.p[k];
   const any = Object.values(d.p); return any.length === 1 ? any[0] : null;
@@ -84,7 +112,7 @@ export const total = cs => cs.reduce((s, c) => s + (price(c) || 0), 0);
 // ---- new sets ----
 // Once a day, asks for the list of sets. Unknown ones are downloaded and learned by the camera worker.
 export async function news(learn, say) {
-  await ready(); if (!navigator.onLine || (await db.kvGet('lookedv') === version && Date.now() - (await db.kvGet('looked') || 0) < 864e5)) return 0;
+  const core_ = await ready(); if (!navigator.onLine || (await db.kvGet('lookedv') === version && Date.now() - (await db.kvGet('looked') || 0) < 864e5)) return 0;
   const now = await (await fetch(API + 'sets')).json(), skip = await db.kvGet('skipsets') || {}, got = (await db.kvGet('learned') || []).filter(m => m.v === version); let n = 0;
   for (const b of now.filter(s => !sets.some(x => x.id === s.id) && !(skip[s.id] > Date.now())).slice(-6)) {
     const s = await (await fetch(API + 'sets/' + encodeURIComponent(b.id))).json();
@@ -93,7 +121,7 @@ export async function news(learn, say) {
     say?.(`Learning the new set ${s.name}…`);
     const r = await learn(pics.map(c => c.image + '/low.webp')), good = new Set(r.ok), row = [s.id, s.name, s.serie.id, s.serie.name, s.cardCount.official, s.cardCount.total, []];
     const cards = [...pics.filter((_, i) => good.has(i)).map(c => [c.localId, c.name, 1, 1]), ...s.cards.filter(c => !c.image || !good.has(pics.indexOf(c))).map(c => [c.localId, c.name, c.image ? 1 : 0, 0])];
-    row[6] = cards; got.push({ v: version, set: row, codes: new Int8Array(r.codes) }); addSet(row, true); n++;
+    row[6] = cards; got.push({ v: version, set: row, codes: new Int8Array(r.codes) }); addSet(row, true); baseCodes = join([baseCodes, new Int8Array(r.codes)]); compose(core_); n++;
   }
   await db.kvSet('learned', got); await db.kvSet('skipsets', skip); await db.kvSet('looked', Date.now()); await db.kvSet('lookedv', version); return n;
 }

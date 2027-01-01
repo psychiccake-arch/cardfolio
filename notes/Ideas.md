@@ -6,3 +6,5 @@
 - Wish list
 - Value over time
 - More stickers and patterns for covers
+- Grades from other companies (BGS, CGC): their labels look different
+- Prices for Japanese cards: TCGdex has some, in euros

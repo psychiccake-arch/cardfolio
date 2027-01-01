@@ -21,7 +21,10 @@ The first real photo went from 0.54 on a wrong card to 0.81 on the right one.
 
 **Whole pages.** When the app knows which card should be in a pocket, it only asks "is it this one?". On 160 rough views the right card scored above 0.5 in 98 of 100 and a wrong one stayed below 0.47. Other pockets get the full search, a few per look. The first cards found show where the page is (`place.js`). `compare.js` makes the list of differences.
 
+**Other languages.** Against the US list alone, 240 Japanese cards found the right Pokémon 97% of the time and 240 Chinese cards 98.8%. None of the accepted ones were wrong. These were recent cards, because older ones have no pictures to test with.
+
 **Limits**
+- Japanese cards from before Sword & Shield have no pictures. They only scan if a US card shares the artwork, or once taught.
 - Only the front card of a pocket with doubles can be seen.
 - The same picture on two printings looks the same to the camera. Check the number.
 - It cannot tell a reverse holo or 1st Edition. Tap the version.

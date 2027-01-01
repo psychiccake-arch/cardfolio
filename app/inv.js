@@ -37,7 +37,7 @@ export const history = () => [...events.values()].filter(e => !e.d).sort((a, b) 
 
 export const BY = { 'Name': (a, b) => a.n.localeCompare(b.n), 'Set and number': (a, b) => (a.sn || '').localeCompare(b.sn || '') || (parseInt(a.no) || 0) - (parseInt(b.no) || 0), 'Value, highest first': (a, b) => (price(b) || 0) - (price(a) || 0), 'Oldest first': (a, b) => a.at - b.at };
 // Doubles are copies of one card. They can share a pocket.
-export const sameKey = c => c.cid || `${c.n}|${c.sn}|${c.no}`.toLowerCase();
+export const sameKey = c => c.cid && c.cid + (c.lang && !c.cid.includes('~') ? '|' + c.lang : '') || `${c.n}|${c.sn}|${c.no}`.toLowerCase();
 const twinKey = c => sameKey(c) + '|' + (c.v || '');
 // Pocket -> the cards really in it, top card first. If two devices put different cards in one pocket
 // while apart, the first keeps it and the other waits in the loose pile.

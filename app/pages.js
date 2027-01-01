@@ -6,7 +6,7 @@ import * as cat from './catalog.js';
 import * as cam from './camera.js';
 import { compare, looked } from './compare.js';
 import { straight, put, size, tilt, locate } from './place.js';
-import { cardPic, line, n, finder, withVersion } from './sheets.js';
+import { cardPic, line, n, finder, withVersion, langPick } from './sheets.js';
 // Measured: the right card scores above .5 in 98 of 100 rough looks, a wrong one stays below .47.
 const HERE = .5, FOUND = .62, GUESS = .42, PLAIN = 2.2, CW = 120;
 export function pageScanner(bid, { page = 0 } = {}) {
@@ -52,8 +52,10 @@ export function pageScanner(bid, { page = 0 } = {}) {
   const cells = [...Array(k)].map((_, i) => ({ i, nx: ((i % cols) - (cols - 1) / 2) * CW * 67 / 63, ny: (Math.floor(i / cols) - (rows - 1) / 2) * CW * 93 / 63 }));
   // Where the page is. Until a card says so, try a few distances in turn.
   let next = 0, place = null, lost = 0, guess = 0; const TRY = [1, .88, 1, .78];
+  // Only the chosen language counts for new cards, and there the real card beats its US lookalike.
+  const pickCard = (top, row, s) => { const c = cat.rows[row]; if (!c || c.lang && c.lang !== cat.lang) return null; return !c.lang && cat.lang && top.some(([r, v]) => cat.rows[r]?.lang === cat.lang && v > s - cam.SAME) ? null : cat.as(c); };
   async function frame(img) {
-    if (busy && performance.now() - busy < 8000 || document.querySelector('dialog.sheet[open]') || !rowsOf) return; const id = busy = performance.now(), t = turn;
+    if (busy && performance.now() - busy < 8000 || document.querySelector('dialog.sheet[open]') || !rowsOf) return; if (rowsOf.gen !== cat.gen) return tongues(); const id = busy = performance.now(), t = turn;
     const known = !!place, f = place || straight(TRY[guess++ % TRY.length], FW / 2, FH / 2), plainOk = known || size(f) === 1, w = CW * size(f), a = tilt(f);
     const open = cells.map(q => { const [cx, cy] = put(f, q); return { ...q, cx, cy, w, a, known }; }).map(q => ({ ...q, want: want(q.i) ? rowList(want(q.i)[0].cid) : [], now: judge(cell(q.i), want(q.i)) })), todo = open.filter(q => !done(q.now) || q.now.st === 'empty' && !cell(q.i).say);
     // Searching every card is slower, so only a few pockets get that in each look.
@@ -70,12 +72,15 @@ export function pageScanner(bid, { page = 0 } = {}) {
     if (spot) { place = spot.f; lost = 0; } else if (++lost > 3) place = null;
     for (const x of r.cells) {
       if (finished.has(x.i)) continue; const q = cell(x.i), s = x.here && sits(x, x.here) ? x.here.s : 0; if (s >= .7) q.hits += 2; else if (s >= HERE) q.hits++;
-      if (x.top) { if (plainOk) { q.looks++; if (x.detail < PLAIN) q.plain++; } const best = x.top[0]?.[1] || 0; for (const [row, s] of x.top.slice(0, 6)) { const card = cat.rows[row]; if (!card || s < GUESS) continue; const f = q.found.get(card.cid) || { card, sum: 0, n: 0, sure: 0 }; f.sum += s; f.n++; if (s >= FOUND && s === best && sits(x, x.seen)) f.sure += s >= .78 ? 3 : s >= .7 ? 2 : 1; q.found.set(card.cid, f); } }
+      if (x.top) { if (plainOk) { q.looks++; if (x.detail < PLAIN) q.plain++; } const best = Math.max(0, ...x.top.slice(0, 6).filter(([r, s]) => pickCard(x.top, r, s)).map(t => t[1])); for (const [row, s] of x.top.slice(0, 6)) { const card = pickCard(x.top, row, s); if (!card || s < GUESS) continue; const f = q.found.get(card.cid) || { card, sum: 0, n: 0, sure: 0 }; f.sum += s; f.n++; if (s >= FOUND && s === best && sits(x, x.seen)) f.sure += s >= .78 ? 3 : s >= .7 ? 2 : 1; q.found.set(card.cid, f); } }
       else if (x.here && plainOk) q.looks += .34, x.detail < PLAIN && (q.plain += .34);
     }
     if (r.cells.length && navigator.vibrate && open.some(q => !done(q.now)) && cells.every(q => done(judge(cell(q.i), want(q.i))))) navigator.vibrate(40);
     drawPage();
   }
+
+  // Loads the lists for the chosen language and for foreign cards already in this binder.
+  async function tongues() { rowsOf = null; await cat.use(cat.lang, [...stacks.values()].map(l => l[0].lang).filter(Boolean)); rowsOf = new Map(); cat.rows.forEach((r, i) => r && (rowsOf.has(r.cid) ? rowsOf.get(r.cid).push(i) : rowsOf.set(r.cid, [i]))); rowsOf.gen = cat.gen; }
 
   // ---------- the list at the end ----------
   function review() {
@@ -111,10 +116,10 @@ export function pageScanner(bid, { page = 0 } = {}) {
       } catch (e) { go.disabled = false; toast("That didn't save. The device may be out of space."); }
     }
   }
-  const d = el('dialog', { class: 'scan' }, stage, el('header', {}, btn('Close page scanner', () => { const some = [...results().values()].filter(looked).length; if (!some) return d.close(); const s = sheet('Stop scanning?', el('p', {}, `${n(some, 'page')} read. Nothing has been changed yet.`), el('footer', {}, btn('Stop without saving', () => { s.close(); d.close(); }), btn('See the list', () => { s.close(); review(); }, { class: 'primary' }))); }, { icon: 'close', class: 'glass' }), el('b', { class: 'grow ttl' }, b.n), lamp), el('div', { class: 'under' }, panel));
+  const d = el('dialog', { class: 'scan' }, stage, el('header', {}, btn('Close page scanner', () => { const some = [...results().values()].filter(looked).length; if (!some) return d.close(); const s = sheet('Stop scanning?', el('p', {}, `${n(some, 'page')} read. Nothing has been changed yet.`), el('footer', {}, btn('Stop without saving', () => { s.close(); d.close(); }), btn('See the list', () => { s.close(); review(); }, { class: 'primary' }))); }, { icon: 'close', class: 'glass' }), el('b', { class: 'grow ttl' }, b.n), lamp), el('div', { class: 'under' }, el('div', { class: 'row lang' }, el('span', {}, 'Card language'), langPick(tongues)), panel));
   d.addEventListener('cancel', e => { if (e.target === d && [...results().values()].some(looked)) { e.preventDefault(); d.querySelector('header button').click(); } });
   d.addEventListener('close', e => { if (e.target !== d) return; c?.stop(); d.dataset.gone = 1; d.remove(); });
   document.body.append(d); d.showModal(); drawPage(); say('Starting the camera…');
-  cam.start(video, stage, guide, () => {}, s => { if (s === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }, { w: FW, h: FH, zoom: pad, frame }).then(x => { if (d.dataset.gone) return x.stop(); c = x; rowsOf = new Map(); cat.rows.forEach((r, i) => r && (rowsOf.has(r.cid) ? rowsOf.get(r.cid).push(i) : rowsOf.set(r.cid, [i]))); lamp.hidden = !x.canLight; drawPage(); }).catch(e => say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then try again.' : e.name === 'NotFoundError' ? 'No camera found on this device.' : "The scanner couldn't start. Check your internet, then try again."));
+  cam.start(video, stage, guide, () => {}, s => { if (s === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }, { w: FW, h: FH, zoom: pad, frame }).then(x => { if (d.dataset.gone) return x.stop(); c = x; tongues().catch(() => {}); lamp.hidden = !x.canLight; drawPage(); }).catch(e => say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then try again.' : e.name === 'NotFoundError' ? 'No camera found on this device.' : "The scanner couldn't start. Check your internet, then try again."));
   return d;
 }

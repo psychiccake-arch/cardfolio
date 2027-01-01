@@ -11,7 +11,7 @@ const read = s => { const b = atob(s); return b.length === NF ? Float32Array.fro
 export async function enroll() {
   const l = [...inv.cards.values()].filter(c => c.fp && !c.d && cat.isOwn(c.cid)); if (!l.length) return;
   const core = await cam.ready(), P = new Float32Array(core.P);
-  for (const c of l) { const card = cat.addOwn(c); for (const s of c.fp.split(',')) { const k = c.cid + s; if (have.has(k)) continue; have.add(k); let f = null; try { f = read(s); } catch { /* damaged: skip it */ } if (f) cam.extend(pack(project(f, P)), card); } }
+  for (const c of l) { const card = cat.addOwn(c); for (const s of c.fp.split(',')) { const k = c.cid + s; if (have.has(k)) continue; have.add(k); let f = null; try { f = read(s); } catch { /* damaged: skip it */ } if (f) await cam.extend(pack(project(f, P)), card); } }
 }
 // Each lesson is kept, up to three, so a foil card can be taught in different light.
 export async function teach(id, looks) {
