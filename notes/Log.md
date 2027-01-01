@@ -1,4 +1,7 @@
 # Log
+## December 31, 2026, delete cards
+- Cards can be deleted: on the card, from the Take out window, or many at once with Cards, Choose, All. Until now they could only be taken out, which is wrong for test cards.
+
 ## December 31, 2026, real binder pages, languages on their own, promos
 - The first real photo of a full page read nothing right, and one card wrong: pages had only been tested as drawings held nearly flat. The page finder was rebuilt to handle tilt (`grid.js`, `pagereader.js`; `place.js` is gone). The same photo now reads 8 of 9 pockets with none wrong. The ninth is under glare.
 - Japanese and Chinese cards showed up as English, because the pictures are the same. The scanners now read the printed text and choose the language themselves. See [[Recognition]].

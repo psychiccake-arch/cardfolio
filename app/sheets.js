@@ -26,10 +26,17 @@ export function langPick(then) {
   const s = el('select', { 'aria-label': 'Card language', onchange: async () => { s.disabled = true; try { await cat.use(s.value); } catch { toast('That list could not load. Check your internet and try again.'); s.value = 'en'; await cat.use('en'); } s.disabled = false; then?.(); } }, Object.entries({ auto: 'Any, tell me', ...cat.LANGS }).map(([k, l]) => el('option', { value: k, selected: k === cat.choice() }, l))); return s;
 }
 
+// Deleting is for mistakes and trying things out. Taking out is for cards that really left.
+export function deleteSheet(ids, then) {
+  const one = inv.cards.get(ids[0]), what = ids.length === 1 ? one.n : n(ids.length, 'card');
+  const d = sheet(`Delete ${what}?`, el('p', {}, `${ids.length === 1 ? 'It disappears' : 'They disappear'} from the app and its history, as if never added. To remember a card you traded or lost, use Take out instead.`), el('footer', {}, btn('Keep', () => d.close()), btn('Delete', async () => {
+    d.close(); const undo = await inv.erase(ids); toast(`Deleted ${what}`, 'Undo', undo, 10000); then?.();
+  }, { class: 'danger' })));
+}
 export function takeOutSheet(ids, then) {
   let why = 'Traded'; const who = el('input', { type: 'text', placeholder: 'Who got it? (optional)', 'aria-label': 'Who got it' }), seg = el('div', { class: 'seg' }), fill = () => seg.replaceChildren(...WHY.slice(0, 4).map(w => btn(w, () => { why = w; fill(); }, { on: w === why }))); fill();
   const one = inv.cards.get(ids[0]);
-  const d = sheet(ids.length === 1 ? `Take out ${one.n}?` : `Take out ${n(ids.length, 'card')}?`, seg, who, el('p', { class: 'hint' }, 'It stays in Taken out, with the pocket it came from, so you can always put it back.'), el('footer', {}, btn('Take out', async () => {
+  const d = sheet(ids.length === 1 ? `Take out ${one.n}?` : `Take out ${n(ids.length, 'card')}?`, seg, who, el('p', { class: 'hint' }, 'It stays in Taken out, with the pocket it came from, so you can always put it back.'), el('footer', {}, btn('Delete instead', () => { d.close(); deleteSheet(ids, then); }, { class: 'danger' }), btn('Take out', async () => {
     d.close(); await inv.takeOut(ids, why, who.value.trim() ? { who: who.value.trim() } : {}); const e = inv.history()[0];
     toast(ids.length === 1 ? `${one.n} taken out` : `${n(ids.length, 'card')} taken out`, 'Undo', () => inv.undo(e.id), 9000); then?.();
   }, { class: 'primary' })));
@@ -51,7 +58,7 @@ export function cardSheet(id, { move, scan } = {}) {
   const out = c.st === 'out';
   const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : inv.where(c)),
     !out && el('div', { class: 'form2' }, !own_ && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), check, learn, el('label', {}, 'Professional grade', byS, gS), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
-    el('footer', {}, out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
+    el('footer', {}, btn('Delete', () => { d.close(); deleteSheet([id]); }, { class: 'danger' }), out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
       !cat.imgOf(c) && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
       btn('Add another', async () => { const { id: i, at, u, st, s, b, from, note: nn, q: qq, gr, est, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
       move && btn('Move', () => { d.close(); move(id); }), btn('Take out', () => { d.close(); takeOutSheet([id]); }, { class: 'primary' })])); return d;

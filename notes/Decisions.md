@@ -9,7 +9,7 @@
 
 **Doubles share a pocket.** Same card and same version go together. A reverse holo gets its own pocket, except in set binders, where each card has only one place. Each copy is still its own record.
 
-**Cards are never deleted, only marked as out.** That way a forgotten trade can be traced and put back.
+**Cards that leave are marked as out, not deleted.** That way a forgotten trade can be traced and put back. Delete exists too, for mistakes and testing. It asks first, can be undone for ten seconds, and cleans the history.
 
 **Matching happens on the phone.** No picture is sent anywhere, it is free, and it works offline. See [[Recognition]].
 

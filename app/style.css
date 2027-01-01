@@ -108,3 +108,4 @@ progress{width:100%;height:12px;accent-color:var(--gold)}.menu button[aria-press
 @media (max-width:560px){.cardview,.binderform{grid-template-columns:1fr}.binderform .preview{width:130px;margin:0 auto 10px}.card.big{max-width:210px}.deal{gap:8px}.side{padding:10px}.shelf{grid-template-columns:repeat(2,1fr);gap:22px 16px}.sync b{font-size:13px}}
 @media (orientation:landscape) and (max-height:560px){.scan[open]{flex-direction:row}.under{width:44%;max-height:none}.scan>header{right:44%}h1{font-size:26px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.pickbar>p{flex:1 0 100%;margin:0}

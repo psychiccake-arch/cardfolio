@@ -1,5 +1,5 @@
 // Bump VERSION whenever any app file changes, and DATA whenever app/data changes, so devices pick up the update.
-const VERSION = 'cardfolio-10', DATA = 'cfdata-4', PICS = 'cfpics';
+const VERSION = 'cardfolio-11', DATA = 'cfdata-4', PICS = 'cfpics';
 const FILES = ['./', 'style.css', 'main.js', 'ui.js', 'store.js', 'inv.js', 'merge.js', 'sync.js', 'catalog.js', 'match.js', 'scanworker.js', 'camera.js', 'grade.js', 'grader.js', 'compare.js', 'grid.js', 'pagereader.js', 'tongue.js', 'pages.js', 'label.js', 'own.js', 'covers.js', 'studio.js', 'book.js', 'sheets.js', 'scan.js', 'Code.gs.txt', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png', ...['nunito-400', 'nunito-700', 'caveat-500', 'patrick-hand-400', 'lora-400', 'pacifico-400'].map(f => `fonts/${f}.woff2`)];
 const BIG = ['data/cards.json', 'data/proj.bin', 'data/codes.bin', 'data/ja.json', 'data/ja.bin', 'data/zh.json', 'data/zh.bin'];
 const fresh = l => l.map(f => new Request(f, { cache: 'reload' }));

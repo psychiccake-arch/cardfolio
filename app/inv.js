@@ -96,6 +96,13 @@ export async function trade({ outIds, ins, who, note, bid }) {
   const made = ins.map(x => { const s = seat(x); return { ...x, id: uid(), at, st: 'in', b: s == null ? '' : bid, s, from: { who, trade: id } }; });
   await commit([...outIds.map(i => [cards, { ...cards.get(i), st: 'out', out: { why: 'Traded', at, who, trade: id } }]), ...made.map(c => [cards, c]), [events, { id, kind: 'trade', ids: outIds, got: made.map(c => c.id), who, note, at }]]);
 }
+// Deletes cards for good, as if they were never added: no faint picture in the pocket, and gone from the history.
+// The record stays behind marked d, so other devices delete it too. Returns how to undo it.
+export async function erase(ids) {
+  const gone_ = new Set(ids), was = ids.map(i => [cards, cards.get(i)]), list = was.map(([m, c]) => [m, { ...c, d: 1 }]), keep = l => l?.filter(i => !gone_.has(i));
+  for (const e of events.values()) { if (e.d || ![...(e.ids || []), ...(e.got || [])].some(i => gone_.has(i))) continue; const x = { ...e, ids: keep(e.ids), ...(e.got ? { got: keep(e.got) } : {}) }; was.push([events, e]); list.push([events, x.ids.length || x.got?.length || x.kind === 'check' ? x : { ...x, d: 1 }]); }
+  await commit(list); return () => commit(was.map(([m, x]) => [m, { ...x }]));
+}
 // Undoes an entry in the history. The entry stays, marked as undone.
 export async function undo(eid) {
   const e = events.get(eid); if (!e || e.undone) return;
