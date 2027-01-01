@@ -64,32 +64,40 @@ export function nearest(v, codes, k = 12, rows = null, dims = ND) {
 // the best six in full, then small nudges checked only against the likeliest cards.
 // hint is where the card was in the last frame. odd frames look at the positions in between, so two
 // frames together cover the frame closely without either being slow.
-export function find(src, guide, P, codes, hint, odd = false) {
+// mine: rows of cards this person taught. They are few, so they are checked properly at every position,
+// and thousands of other cards can't crowd them out of the rough look.
+export function find(src, guide, P, codes, hint, odd = false, mine = []) {
   const p = new Float32Array(PW * PH * 3), f = new Float32Array(NF), v = new Float32Array(ND), { cx, cy, w } = guide;
   const see = q => project(features(patch(src, q.cx, q.cy, q.w, q.a, p), f), P, v), full = q => { const t = nearest(see(q), codes, 150); return { ...q, s: t[0][1], t }; };
   let best = hint ? full(hint) : { s: -9 };
   if (best.s < .72) {
-    const l = []; for (const z of odd ? [1.01, .91, .81, .72, .64] : [1.06, .96, .86, .77, .68, .6]) for (const x of odd ? [-.08, -.027, .027, .08] : [0, -.055, .055]) for (const y of odd ? [-.08, -.027, .027, .08] : [0, -.055, .055]) { const q = { cx: cx + x * w, cy: cy + y * w, w: w * z, a: 0 }; q.s = nearest(see(q), codes, 1, null, 48)[0][1]; l.push(q); }
-    for (const q of l.sort((a, b) => b.s - a.s).slice(0, 6)) { const g = full(q); if (g.s > best.s) best = g; }
+    const l = []; for (const z of odd ? [1.01, .91, .81, .72, .64] : [1.06, .96, .86, .77, .68, .6]) for (const x of odd ? [-.08, -.027, .027, .08] : [0, -.055, .055]) for (const y of odd ? [-.08, -.027, .027, .08] : [0, -.055, .055]) { const q = { cx: cx + x * w, cy: cy + y * w, w: w * z, a: 0 }; const u = see(q); q.s = nearest(u, codes, 1, null, 48)[0][1]; if (mine.length) q.m = nearest(u, codes, 1, mine)[0][1]; l.push(q); }
+    const own = mine.length ? [...l].sort((a, b) => b.m - a.m).slice(0, 2).filter(q => q.m > .35) : [];
+    for (const q of new Set([...l.sort((a, b) => b.s - a.s).slice(0, 6), ...own])) { const g = full(q); if (g.s > best.s) best = g; }
   }
   const rows = best.t.map(t => t[0]);
   for (const step of [.028, .014]) { const b = best; for (const [x, y, z, a] of [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1]]) { const q = { cx: b.cx + x * step * w, cy: b.cy + y * step * w, w: b.w * (1 + z * step * 1.3), a: b.a + a * step * 1.6 }; q.s = nearest(see(q), codes, 1, rows)[0][1]; if (q.s > best.s) best = q; } }
   const top = nearest(see(best), codes, 12); return { s: top[0][1], cx: best.cx, cy: best.cy, w: best.w, a: best.a, top };
 }
 
-// One pocket of a binder page, where we already know which card should be there. Only compares with
-// those rows, so it is quick, and can be sure at a lower score than a search through every card.
-export function pocket(src, cell, rows, P, codes) {
-  const p = new Float32Array(PW * PH * 3), f = new Float32Array(NF), v = new Float32Array(ND), { cx, cy, w, a: a0 = 0 } = cell;
-  const see = q => { q.s = nearest(project(features(patch(src, q.cx, q.cy, q.w, q.a, p), f), P, v), codes, 1, rows)[0][1]; return q; };
-  let best = { s: -9 };
-  for (const z of [1.05, .95, .86]) for (const x of [0, -.08, .08]) for (const y of [0, -.08, .08]) { const q = see({ cx: cx + x * w, cy: cy + y * w, w: w * z, a: a0 }); if (q.s > best.s) best = q; }
-  for (const step of [.04, .02]) { const b = best; for (const [x, y, z, a] of [[1, 0, 0, 0], [-1, 0, 0, 0], [0, 1, 0, 0], [0, -1, 0, 0], [0, 0, 1, 0], [0, 0, -1, 0], [0, 0, 0, 1], [0, 0, 0, -1]]) { const q = see({ cx: b.cx + x * step * w, cy: b.cy + y * step * w, w: b.w * (1 + z * step * 1.3), a: b.a + a * step * 1.6 }); if (q.s > best.s) best = q; } }
-  return best;
+// The same as patch(), for a card seen at an angle. m is a 3 x 3 matrix: the card runs from -.5 to .5 across
+// and the same times 88 / 63 down.
+export function patchAt(src, m, out = new Float32Array(PW * PH * 3)) {
+  const { data, width: W, height: H } = src;
+  for (let y = 0, o = 0; y < PH; y++) for (let x = 0; x < PW; x++, o += 3) {
+    const u = (x + .5) / PW - .5, v = ((y + .5) / PH - .5) * 88 / 63, t = m[6] * u + m[7] * v + m[8]; let X = (m[0] * u + m[1] * v + m[2]) / t - .5, Y = (m[3] * u + m[4] * v + m[5]) / t - .5;
+    X = X < 0 ? 0 : X > W - 1.001 ? W - 1.001 : X; Y = Y < 0 ? 0 : Y > H - 1.001 ? H - 1.001 : Y; const x0 = X | 0, y0 = Y | 0, a = X - x0, b = Y - y0, i = (y0 * W + x0) * 4, j = i + W * 4, p = (1 - a) * (1 - b), q = a * (1 - b), r = (1 - a) * b, s = a * b;
+    for (let k = 0; k < 3; k++) out[o + k] = data[i + k] * p + data[i + 4 + k] * q + data[j + k] * r + data[j + 4 + k] * s;
+  }
+  return out;
 }
-// How busy the middle of a pocket looks. An empty one is nearly plain.
-export function detail(src, { cx, cy, w }) {
-  const p = patch(src, cx, cy, w * .8); let s = 0, n = 0;
-  for (let y = 0; y < PH; y++) for (let x = 1; x < PW; x++) { const o = (y * PW + x) * 3; s += Math.abs(p[o + 1] - p[o - 2]); n++; }
-  return s / n;
+// Moves a card's matrix a little: shift x, y and size z in card widths, turn a.
+const nudge = (m, x, y, z, a) => { const c = Math.cos(a) * z, s = Math.sin(a) * z; return [m[0] * c + m[1] * s, m[1] * c - m[0] * s, m[0] * x + m[1] * y + m[2], m[3] * c + m[4] * s, m[4] * c - m[3] * s, m[3] * x + m[4] * y + m[5], m[6] * c + m[7] * s, m[7] * c - m[6] * s, m[6] * x + m[7] * y + m[8]]; };
+// Reads one pocket whose place is roughly known. want: only compare with these rows.
+export function readAt(src, m, P, codes, want = null) {
+  const p = new Float32Array(PW * PH * 3), f = new Float32Array(NF), v = new Float32Array(ND), see = q => project(features(patchAt(src, nudge(m, ...q), p), f), P, v), l = [];
+  for (const z of [.97, 1.05]) for (const x of [0, -.05, .05]) for (const y of [0, -.06, .06]) { const q = [x, y, z, 0]; see(q); l.push([want ? nearest(v, codes, 1, want)[0][1] : nearest(v, codes, 1, null, 48)[0][1], q]); }
+  let best = { s: -9 }; for (const [, q] of l.sort((a, b) => b[0] - a[0]).slice(0, want ? 2 : 4)) { const t = nearest(see(q), codes, want ? 12 : 150, want); if (t[0][1] > best.s) best = { s: t[0][1], q, t }; }
+  const rows = best.t.map(t => t[0]); for (const d of [.03, .015]) for (let i = 0; i < 8; i++) { const q = best.q.slice(), k = i >> 1; q[k] += (i & 1 ? -1 : 1) * d; const s = nearest(see(q), codes, 1, rows)[0][1]; if (s > best.s) best = { ...best, s, q }; }
+  const top = nearest(see(best.q), codes, 12, want); return { s: top[0][1], top, q: best.q, m: nudge(m, ...best.q) };
 }

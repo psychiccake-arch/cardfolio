@@ -1,6 +1,6 @@
 """Fills gaps in TCGdex from the Pokemon TCG API's public card list. Usage: python tools/fetch_more.py <work folder>
 Run after fetch.py. Saves pictures beside the others, and extra.json: card id -> picture address."""
-import json, os, sys, re, time, unicodedata, urllib.request, concurrent.futures as cf
+import hashlib, collections, json, os, sys, re, time, unicodedata, urllib.request, concurrent.futures as cf
 S = sys.argv[1]; RAW = 'https://raw.githubusercontent.com/PokemonTCG/pokemon-tcg-data/master/'
 MAP = {'swsh4.5sv': 'swsh45sv', 'sm7.5': 'sm75', 'sm3.5': 'sm35', 'swsh12.5gg': 'swsh12pt5gg', '30th-c': 'me55c', 'cel25cc': 'cel25c', 'hgssp': 'hsp', 'tk-ex-latia': 'tk1a', 'tk-ex-latio': 'tk1b', 'tk-ex-p': 'tk2a', 'tk-ex-m': 'tk2b', 'exu': 'ex10', 'ex5.5': 'ex5', 'sve': 'sve'}
 def get(u, n=4):
@@ -34,6 +34,12 @@ def one(kv):
     b = get(kv[1]); 
     if not b or len(b) < 3000: return None
     open(p + '.t', 'wb').write(b); os.replace(p + '.t', p); return kv[0]
+# Promo sets the list above does not have. Scrydex numbers them the same way as TCGdex, and answers one
+# and the same stand-in picture for cards it has none of, so a picture seen twice is thrown away.
+more = {c['id']: f"https://images.scrydex.com/pokemon/{k}-{num(c['localId'])}/small" for k in ('mep', 'svp', 'mee', 'sve', 'swshp') for c in miss.get(k, []) if c['id'] not in extra}
+with cf.ThreadPoolExecutor(8) as x: got = dict(zip(more, x.map(get, more.values())))
+seen = collections.Counter(hashlib.md5(b).hexdigest() for b in got.values() if b); blank = {h for h, n in seen.items() if n > 1} | {hashlib.md5(get('https://images.scrydex.com/pokemon/mep-99999/small') or b'').hexdigest()}
+extra.update({i: more[i] for i, b in got.items() if b and hashlib.md5(b).hexdigest() not in blank}); print('promos', len(extra), 'after', sum(1 for i in more if i in extra), 'of', len(more))
 with cf.ThreadPoolExecutor(12) as x: ok = set(x.map(one, extra.items()))
 json.dump({k: v for k, v in extra.items() if k in ok}, open(S + '/extra.json', 'w'))
 print('found', len(ok - {None}), 'of', sum(map(len, miss.values())), 'hosts', {v.split('/')[2] for v in extra.values()}, 'still missing', lost, list(extra.items())[:2])

@@ -19,9 +19,11 @@ export function cardPic(c, big) {
 }
 // A foreign card no list has is saved as the US card with the same picture, and says so.
 export const line = c => [c.lang && cat.LANGS[c.lang], (c.lang && !cat.isJp(c.cid) && c.cid ? 'like ' : '') + (c.sn || ''), c.no && '#' + c.no].filter(Boolean).join(' · ');
+// Set and number, with the language in front when it isn't English.
+export const tag = c => `${c.lang ? cat.LANGS[c.lang] + ', ' : ''}${c.sn} #${c.no}`;
 // Which language the cards are in. Shared by the scanners and the search, and remembered.
 export function langPick(then) {
-  const s = el('select', { 'aria-label': 'Card language', onchange: async () => { s.disabled = true; try { await cat.use(s.value); } catch { toast('That list could not load. Check your internet and try again.'); s.value = ''; await cat.use(''); } s.disabled = false; then?.(); } }, Object.entries(cat.LANGS).map(([k, l]) => el('option', { value: k, selected: k === cat.lang }, l))); return s;
+  const s = el('select', { 'aria-label': 'Card language', onchange: async () => { s.disabled = true; try { await cat.use(s.value); } catch { toast('That list could not load. Check your internet and try again.'); s.value = 'en'; await cat.use('en'); } s.disabled = false; then?.(); } }, Object.entries({ auto: 'Any, tell me', ...cat.LANGS }).map(([k, l]) => el('option', { value: k, selected: k === cat.choice() }, l))); return s;
 }
 
 export function takeOutSheet(ids, then) {
@@ -58,10 +60,10 @@ export function cardSheet(id, { move, scan } = {}) {
 // Finds a card by name, set or number. Resolves with a catalogue card, or null.
 export const finder = (title = 'Find a card', { hand } = {}) => new Promise(ok => {
   let got = null; const res = el('div', { class: 'grid pick' }), input = el('input', { type: 'text', placeholder: 'Try "charizard 151" or "pikachu 58/102"', 'aria-label': 'Search cards', autocomplete: 'off', enterKeyHint: 'search' });
-  const go = () => { const l = cat.search(input.value, 60, cat.lang); res.replaceChildren(...l.map(c => el('button', { type: 'button', class: 'tile', onclick: () => { got = c; d.close(); } }, cardPic(cat.info(c)), el('b', {}, c.n), el('small', {}, c.as ? `US card: ${c.sn} #${c.no}` : `${c.sn} #${c.no}`)))); if (!l.length && input.value.trim()) res.append(el('p', { class: 'hint' }, 'No card matches that. Try fewer words.')); };
+  const go = () => { const l = cat.search(input.value, 60, cat.lang); res.replaceChildren(...l.map(c => el('button', { type: 'button', class: 'tile', onclick: () => { got = c; d.close(); } }, cardPic(cat.info(c)), el('b', {}, c.n), el('small', {}, c.as ? `US card: ${c.sn} #${c.no}` : tag(c))))); if (!l.length && input.value.trim()) res.append(el('p', { class: 'hint' }, 'No card matches that. Try fewer words.')); };
   let t; input.oninput = () => { clearTimeout(t); t = setTimeout(go, 180); };
   const d = sheet(title, el('div', { class: 'row lang' }, el('span', {}, 'Card language'), langPick(go)), input, hand && btn("It isn't in the list, add it by hand", () => { d.close(); handSheet(hand); }, { class: 'flat' }), res); d.classList.add('tall'); d.addEventListener('close', () => ok(got)); input.focus();
-  cat.ready().then(() => cat.use(cat.lang)).then(() => input.value && go()).catch(() => toast('The card list could not load. Check your internet and try again.'));
+  cat.ready().then(() => cat.use(cat.choice())).then(() => input.value && go()).catch(() => toast('The card list could not load. Check your internet and try again.'));
 });
 
 // Any other trading card: sports, Magic, Yu-Gi-Oh, homemade.

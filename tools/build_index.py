@@ -1,5 +1,6 @@
 """Builds app/data from a folder of card pictures. Usage:
-  python tools/build_index.py <work folder> [feats|train|eval|all]
+  python tools/build_index.py <work folder> [feats|train|eval|codes|all]
+codes: new cards only. Keeps the projection, so v stays and the foreign lists need no rebuild.
 The work folder needs series.json, all.json and img/ (see tools/fetch.py).
 The pictures themselves never go in the repo."""
 import sys, os, json, base64, threading, time, http.server, functools, urllib.parse
@@ -51,13 +52,17 @@ if __name__ == '__main__':
     if STEP in ('feats', 'all'):
         t = time.time(); np.save(WORK + '/clean.npy', run([job(i) for i in range(len(pic))], 'f')[:, 0]); print('clean', round(time.time() - t), 's', flush=True)
         t = time.time(); np.save(WORK + '/aug.npy', run([job(int(i)) for i in tr[:7000]], 'f', k=5)); print('aug', round(time.time() - t), 's', flush=True)
-    if STEP in ('train', 'feats', 'all'):
-        X = np.load(WORK + '/clean.npy').astype(np.float64); A = np.load(WORK + '/aug.npy').astype(np.float64)
-        D = (A[:, 1:] - A[:, :1]).reshape(-1, NF); D = D - D.mean(0)
-        Sw = D.T @ D / len(D); mean = X.mean(0); Xc = X - mean; Sb = Xc.T @ Xc / len(X)
-        e, E = np.linalg.eigh(Sw + np.eye(NF) * np.trace(Sw) / NF * .15); Wh = E / np.sqrt(e)
-        e2, E2 = np.linalg.eigh(Wh.T @ Sb @ Wh); W = (Wh @ E2[:, ::-1][:, :ND]).T
-        P = np.concatenate([mean, W.ravel()]).astype(np.float32); Z = Xc @ W.T; Z /= np.linalg.norm(Z, axis=1, keepdims=True)
+    if STEP == 'codes': np.save(WORK + '/clean.npy', run([job(i) for i in range(len(pic))], 'f')[:, 0])
+    if STEP in ('train', 'feats', 'codes', 'all'):
+        X = np.load(WORK + '/clean.npy').astype(np.float64)
+        if STEP == 'codes': P = np.fromfile(OUT + '/proj.bin', np.float32); Z = (X - P[:NF]) @ P[NF:].reshape(ND, NF).T.astype(np.float64); Z /= np.linalg.norm(Z, axis=1, keepdims=True)
+        else:
+            A = np.load(WORK + '/aug.npy').astype(np.float64)
+            D = (A[:, 1:] - A[:, :1]).reshape(-1, NF); D = D - D.mean(0)
+            Sw = D.T @ D / len(D); mean = X.mean(0); Xc = X - mean; Sb = Xc.T @ Xc / len(X)
+            e, E = np.linalg.eigh(Sw + np.eye(NF) * np.trace(Sw) / NF * .15); Wh = E / np.sqrt(e)
+            e2, E2 = np.linalg.eigh(Wh.T @ Sb @ Wh); W = (Wh @ E2[:, ::-1][:, :ND]).T
+            P = np.concatenate([mean, W.ravel()]).astype(np.float32); Z = Xc @ W.T; Z /= np.linalg.norm(Z, axis=1, keepdims=True)
         codes = np.clip(np.round(Z * 300), -127, 127).astype(np.int8)
         os.makedirs(OUT, exist_ok=True); P.tofile(OUT + '/proj.bin'); codes.tofile(OUT + '/codes.bin')
         # Cards by set: [number, name, 1 if TCGdex has a picture, 0 if nobody has, or a code for the other two picture sites, see catalog.js]. codes.bin has one row per card with a picture, in this order.
@@ -65,7 +70,7 @@ if __name__ == '__main__':
         for r in rows: lists[r[1]].append([r[2], r[3], short(EXTRA[r[0]]) if r[4] and r[0] in EXTRA else int(r[4])])
         json.dump({'v': 2, 'sets': [s + [l] for s, l in zip(sets, lists)]}, open(OUT + '/cards.json', 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
         print({f: os.path.getsize(OUT + '/' + f) for f in os.listdir(OUT)}, flush=True)
-    if STEP in ('eval', 'train', 'feats', 'all'):
+    if STEP in ('eval', 'train', 'feats', 'codes', 'all'):
         ex = [base64.b64encode(open(OUT + f, 'rb').read()).decode() for f in ('/proj.bin', '/codes.bin')]
         for hard in (.4, 1, 2):
             r = [x for q in run([job(int(i)) for i in test[:500]], 'eval', hard=hard, extra=ex, seed=99) for x in q if not x.get('bad')]

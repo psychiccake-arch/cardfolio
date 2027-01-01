@@ -6,29 +6,48 @@ const API = 'https://api.tcgdex.net/v2/en/';
 export const sets = [], list = [], byId = new Map(); // US sets, every card that can be searched, and both by id
 // rows: fingerprint row -> card, always in step with the codes the camera uses. base is the US list with
 // what this device learned. Japanese and Chinese lists come after it, only while they are in use.
-export let rows = [], lang = localStorage.getItem('scanlang') || '', gen = 0;
-export const LANGS = { '': 'English', ja: 'Japanese', zh: 'Chinese', ko: 'Korean', xx: 'Another language' }, PACKS = ['ja', 'zh'];
+export let rows = [], auto = true, lang = '', gen = 0, loading = false; // loading: some lists are still on their way
+// auto: every list is in use and the text on the card decides. Otherwise lang is the language chosen by hand.
+{ const k = localStorage.getItem('scanlang'); if (k && k !== 'auto') { auto = false; lang = k === 'en' ? '' : k; } }
+export const choice = () => auto ? 'auto' : lang || 'en';
+export const LANGS = { en: 'English', ja: 'Japanese', zh: 'Chinese', ko: 'Korean', xx: 'Another language' }, PACKS = ['ja', 'zh'];
 const base = [], packs = new Map(); let core, version, baseCodes, live_ = [], told = () => {};
 export const onRows = f => told = f;
 const join = l => { const t = new Int8Array(l.reduce((n, a) => n + a.length, 0)); let o = 0; for (const a of l) { t.set(a, o); o += a.length; } return t; };
 const compose = c => { const on = live_.map(l => packs.get(l)); rows = base.concat(...on.map(p => p.cards)); c.codes = join([baseCodes, ...on.map(p => p.codes)]).buffer; gen++; told(); };
+const lessons = new Set(); // cards taught on this device or by hand
+export const taught = () => { const l = []; if (lessons.size) rows.forEach((c, i) => lessons.has(c) && l.push(i)); return l.slice(-60); };
 const grow = (cards, add) => { base.push(...cards); baseCodes = join([baseCodes, add]); };
 // Adds cards the scanner just learned. Cards and numbers go in together, so the two always line up.
-export const extend = async (add, cards) => { const c = await ready(); grow([cards].flat(), add); compose(c); };
+export const extend = async (add, cards) => { const c = await ready(); [cards].flat().forEach(x => lessons.add(x)); grow([cards].flat(), add); compose(c); };
 const load = l => { if (!packs.has(l)) packs.set(l, (async () => {
   const [j, b] = await Promise.all([fetch(`data/${l}.json`).then(r => r.json()), fetch(`data/${l}.bin`).then(r => r.arrayBuffer())]), cards = [], dir = l === 'zh' ? 'zh-tw' : l;
   for (const [id, name, serie, era, total, all, cs] of j.sets) { const s = { id, name, serie, era, total, all, cards: [] }; for (const [no, n, pic, native] of cs) { const c = { cid: `${l}~${id}-${no}`, n, no, raw: no, set: s, sn: serie === 'promo' ? name : `${id} ${name}`, img: pic === 1 ? `https://assets.tcgdex.net/${dir}/${serie}/${id}/${no}` : '', key: '', lang: l, nn: native || n }; list.push(c); byId.set(c.cid, c); if (pic) cards.push(c); } }
-  const mine = (await db.kvGet('mine') || []).filter(m => m.cid.startsWith(l + '~') && byId.has(m.cid)), F = new Float32Array((await ready()).P); cards.push(...mine.map(m => byId.get(m.cid)));
+  const mine = (await db.kvGet('mine') || []).filter(m => m.cid.startsWith(l + '~') && byId.has(m.cid)), F = new Float32Array((await ready()).P); cards.push(...mine.map(m => byId.get(m.cid))); mine.forEach(m => lessons.add(byId.get(m.cid)));
   const p = { cards, codes: join([new Int8Array(b), ...mine.map(m => pack(project(m.f, F)))]) }; packs.set(l, p); return p;
 })().catch(e => { packs.delete(l); throw e; })); return packs.get(l); };
 // Chooses the language of the cards being scanned. also: languages of cards we expect to see.
 export async function use(l, also = []) {
-  lang = l; localStorage.setItem('scanlang', l); const c = await ready(), want = [...new Set([l, ...also])].filter(x => PACKS.includes(x)).sort();
-  await Promise.all(want.map(load)); if (lang !== l || want.join() === live_.join()) return; live_ = want; compose(c);
+  const was = l; auto = l === 'auto'; lang = l === 'auto' || l === 'en' ? '' : l; localStorage.setItem('scanlang', l); const c = await ready(), want = [...new Set([lang, ...(auto ? PACKS : []), ...also])].filter(x => PACKS.includes(x)).sort();
+  loading = true; try { await Promise.all(want.map(load)); } finally { if (choice() === was) loading = false; } if (choice() !== was || want.join() === live_.join()) return; live_ = want; compose(c);
 }
 // A US card standing in for a foreign one with the same picture, when no list has the real one.
 const twins = new Map();
 export const as = (c, l = lang) => { if (!l || !c || c.lang || c.own) return c; const k = l + c.cid; if (!twins.has(k)) twins.set(k, { ...c, as: l }); return twins.get(k); };
+// The same picture in other languages: rows with nearly the same numbers, two for each language at most.
+// Empty when it is only known in one language, because then there is nothing to choose from.
+let kinGen = -1, kinOf = new Map(), nums;
+export function family(row) {
+  if (kinGen !== gen) { kinGen = gen; kinOf = new Map(); nums = join([baseCodes, ...live_.map(l => packs.get(l).codes)]); } if (kinOf.has(row)) return kinOf.get(row);
+  const n = rows.length, l = [], len = i => { let s = 0; for (let k = i * ND, e = k + ND; k < e; k++) s += nums[k] * nums[k]; return Math.sqrt(s); }, own = len(row), o = row * ND;
+  for (let i = 0; i < n; i++) { let s = 0; for (let k = 0, p = i * ND; k < ND; k++, p++) s += nums[p] * nums[o + k]; if (i !== row && s < .8 * own * 127 * 2) continue; const v = i === row ? 1.1 : s / own / len(i); if (v > .8 && !rows[i].own && imgOf(rows[i])) l.push([i, v]); }
+  const few = new Map(); for (const [i] of l.sort((a, b) => b[1] - a[1])) { const k = rows[i].lang || 'en', t = few.get(k) || []; if (t.length < 2) few.set(k, [...t, i]); }
+  const f = few.size > 1 ? [...few.values()].flat().sort((a, b) => a - b) : []; kinOf.set(row, f); return f;
+}
+// A family is talked about by its first row, which is the US card if there is one.
+export const head = row => family(row)[0] ?? row;
+// What the text said: a row, or 0 for none of the known languages.
+export const printed = (f, won) => { if (won != null) return rows[won]; const us = f.map(i => rows[i]).find(c => !c.lang); return us && as(us, f.some(i => rows[i].lang === 'zh') ? 'xx' : 'zh'); };
 export const foreign = c => !!(c.lang || c.as);
 // Pictures come from three places. cards.json says which: 1 is TCGdex, 'p/...' and 'x/...' fill its gaps.
 const place = (pic, serie, set, no) => !pic ? '' : pic === 1 ? `https://assets.tcgdex.net/en/${serie}/${set}/${no}` : (pic[0] === 'p' ? 'https://images.pokemontcg.io/' : 'https://images.scrydex.com/pokemon/') + pic.slice(2);
@@ -50,7 +69,7 @@ export const ready = () => core ||= (async () => {
   if (more) for (const m of more) if (!sets.some(s => s.id === m.set[0])) { const t = new Int8Array(all.length + m.codes.length); t.set(all); t.set(m.codes, all.length); all = t; addSet(m.set, true); }
   // Cards this person taught the scanner.
   const mine = (await db.kvGet('mine') || []).filter(m => byId.has(m.cid)), F = new Float32Array(P);
-  if (mine.length) { const t = new Int8Array(all.length + mine.length * ND); t.set(all); mine.forEach((m, i) => { t.set(pack(project(m.f, F)), all.length + i * ND); base.push(byId.get(m.cid)); }); all = t; }
+  if (mine.length) { const t = new Int8Array(all.length + mine.length * ND); t.set(all); mine.forEach((m, i) => { t.set(pack(project(m.f, F)), all.length + i * ND); base.push(byId.get(m.cid)); lessons.add(byId.get(m.cid)); }); all = t; }
   baseCodes = all; rows = base.slice();
   return { P, codes: all.buffer };
 })().catch(e => { core = null; throw e; });
@@ -74,8 +93,8 @@ const flat = s => s.normalize('NFD').replace(/[\u0300-\u036f’'.]/g, '').toLowe
 export function search(q, max = 60, l = lang) {
   const w = flat(q).split(/[\s/]+/).filter(Boolean); if (!w.length) return [];
   const out = [];
-  for (let i = list.length - 1; i >= 0 && out.length < (l ? 1500 : 400); i--) { const c = list[i]; if (c.lang && c.lang !== l) continue; c.key ||= flat(`${c.n} ${c.nn || ''} ${c.sn} ${c.set.id} #${c.no}`) + ' '; if (w.every(t => /^\d+$/.test(t) ? new RegExp(`(^|[ #])0*${+t}(?!\\d)`).test(c.key) : c.key.includes(t))) out.push(c); }
-  const first = flat(q); return out.sort((a, b) => !!b.lang - !!a.lang || flat(b.n).startsWith(first) - flat(a.n).startsWith(first)).slice(0, max).map(c => as(c, l));
+  for (let i = list.length - 1; i >= 0 && out.length < (l || auto ? 2500 : 400); i--) { const c = list[i]; if (c.lang && c.lang !== l && !(auto && !l)) continue; c.key ||= flat(`${c.n} ${c.nn || ''} ${c.sn} ${c.set.id} #${c.no}`) + ' '; if (w.every(t => /^\d+$/.test(t) ? new RegExp(`(^|[ #])0*${+t}(?!\\d)`).test(c.key) : c.key.includes(t))) out.push(c); }
+  const first = flat(q); return out.sort((a, b) => (l ? !!b.lang - !!a.lang : !!a.lang - !!b.lang) || flat(b.n).startsWith(first) - flat(a.n).startsWith(first)).slice(0, max).map(c => as(c, l));
 }
 
 // ---- versions and prices ----

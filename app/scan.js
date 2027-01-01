@@ -6,7 +6,7 @@ import * as cam from './camera.js';
 import { grader } from './grader.js';
 import * as own from './own.js';
 import * as psa from './label.js';
-import { cardPic, line, n, finder, withVersion, takeOutSheet, COND, langPick, handSheet } from './sheets.js';
+import { cardPic, line, n, finder, withVersion, takeOutSheet, COND, langPick, handSheet, tag } from './sheets.js';
 export function scanner({ mode = 'add', bid, slot = null, pick, title, done, lesson } = {}) {
   let c = null, cur = null, ver = null, last = '', none = 0, lastCid = '', auto = false, holdOff = false, working = false, count = 0, nextSlot = slot, added = null, blind = 0, byHand = false, offered = '', offeredAt = 0, teaching = false, slab = null, labelAt = 0, reading = false, before = null, used = '', tries = 0, slabSince = 0;
   bid ??= localStorage.getItem('scanbinder') ?? inv.binderList()[0]?.id ?? ''; if (bid && !inv.binder(bid)) bid = '';
@@ -23,20 +23,20 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done, les
   // Not sure what it is: show the likeliest cards and let the person choose.
   const guess = l => {
     const k = l.map(x => x.cid).join(); if (k === offered || Date.now() - offeredAt < 1800) return; offered = k; offeredAt = Date.now(); cur = null; last = '';
-    panel.replaceChildren(el('p', {}, el('b', {}, 'Is it one of these?')), el('div', { class: 'strip guesses' }, l.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { holdOff = lastCid || true; last = ''; show(o, l.filter(x => x !== o), false); byHand = true; } }, cardPic(cat.info(o)), el('b', {}, o.n), el('small', {}, `${o.sn} #${o.no}`)))), btn('None of these, type a name', byName, { class: 'flat' }));
+    panel.replaceChildren(el('p', {}, el('b', {}, 'Is it one of these?')), el('div', { class: 'strip guesses' }, l.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { holdOff = lastCid || true; last = ''; show(o, l.filter(x => x !== o), false); byHand = true; } }, cardPic(cat.info(o)), el('b', {}, o.n), el('small', {}, tag(o))))), btn('None of these, type a name', byName, { class: 'flat' }));
   };
   // ---- graded cards ----
   const key = l => l.cert || l.title.join() + l.g, gradeOf = l => ({ by: 'PSA', g: l.g, ...(l.cert ? { cert: l.cert } : {}) });
   const badge = l => l ? el('div', { class: 'slab' }, el('b', {}, `PSA ${l.g}`), el('small', {}, [l.cert && `Certificate ${l.cert}`, l.cert && inv.alive().some(c => c.gr?.cert === l.cert) && 'You already have this one'].filter(Boolean).join('. '))) : '';
   async function label(box) {
-    if (teaching) return; if (!box) { if (Date.now() - labelAt > 1500) { used = ''; tries = 0; before = null; if (slab) { slab = null; if (!cur && !panel.querySelector('.strip')) idle(); } } return; }
+    if (teaching) return; if (!box) { if (Date.now() - labelAt > 1500) { used = ''; tries = 0; before = null; if (slab) { slab = null; c?.insist(''); if (!cur && !panel.querySelector('.strip')) idle(); } } return; }
     labelAt = Date.now(); if (reading || slab && Date.now() - slabSince < 2500) return; reading = true;
     if (!slab && !cur) say('PSA case found. Reading the label…');
     try {
       const l = await psa.read(c.paper(box)); if (d.dataset.gone) return; tries++;
       // Believe it when the word and the number agree, or when two looks in a row say the same.
       const good = l && !l.clash && (l.sure || before?.g === l.g && !before.clash); before = l; if (!good || key(l) === used) return; slabSince = Date.now(); if (slab && key(slab) === key(l)) return;
-      slab = l; buzz(); const t = l.title.join(' '), want = /JAPANESE/.test(t) ? 'ja' : /CHINESE/.test(t) ? 'zh' : ''; if (want && !cat.lang) { speak.value = want; speak.dispatchEvent(new Event('change')); }
+      slab = l; buzz(); const t = l.title.join(' '), want = /JAPANESE/.test(t) ? 'ja' : /CHINESE/.test(t) ? 'zh' : ''; if (cat.auto) { c?.insist(want); if (want) last = ''; } else if (want && !cat.lang) { speak.value = want; speak.dispatchEvent(new Event('change')); }
       if (cur) { const x = cur; last = ''; show(x.card, x.near, x.twin); } else setTimeout(() => { if (slab === l && !cur && !teaching && !d.dataset.gone) unknown(l); }, 1800);
     } catch { if (!tries++) toast('The label reader could not load. Check your internet, or set the grade on the card yourself.'); } finally { reading = false; }
   }
@@ -55,7 +55,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done, les
   async function put(info) {
     if (working) return; working = true;
     try {
-      const g = slab || cur?.slab, { id: _, teach: _t, gr: _g, ...x } = await withVersion(info); if (g) { x.gr = gradeOf(g); used = key(g); slab = null; } else if (cond.value && !pick) x.q = cond.value;
+      const g = slab || cur?.slab, { id: _, teach: _t, gr: _g, ...x } = await withVersion(info); if (g) { x.gr = gradeOf(g); used = key(g); slab = null; c?.insist(''); } else if (cond.value && !pick) x.q = cond.value;
       if (pick) { pick(x); toast(`${x.n} added to the trade`); }
       else { const [m] = await inv.add([x], bid, nextSlot), e = inv.history()[0], b = inv.binder(bid); nextSlot = null; added = { ...x, id: m.id, teach: byHand || !cat.known(x.cid) }; toast(`${x.n}${x.gr ? `, PSA ${x.gr.g},` : ''} is in ${inv.where(m)}${bid && !m.b ? (b.want ? `, because it has no pocket in ${b.n}` : `, because ${b.n} is full`) : ''}`, 'Undo', () => { inv.undo(e.id); count--; added = null; if (!auto) holdOff = false; c?.forget(); idle(); }, 4000); }
       count++; buzz(); c?.forget(); holdOff = lastCid || true; panel.classList.add('ok'); setTimeout(() => panel.classList.remove('ok'), 500); idle();
@@ -63,16 +63,16 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done, les
   }
   function show(card, near, twin) {
     if (mode === 'out') { const have = [card, ...near].find(x => (x === card || x.n === card.n) && inv.owned(x.cid).length); if (have) { near = [card, ...near].filter(x => x !== have); card = have; } }
-    if (last === card.cid) { if (cur) cur.twin = twin; return; } last = card.cid; cur = { card, near, twin, slab: slab || null }; ver = null; byHand = false; offered = '';
+    if (last === card.cid + (card.as || '')) { if (cur) cur.twin = twin; return; } last = card.cid + (card.as || ''); cur = { card, near, twin, slab: slab || null }; ver = null; byHand = false; offered = '';
     const have = inv.owned(card.cid), info = cat.info(card), price = el('small', {}), vs = el('div', { class: 'seg small' });
     const value = () => { if (card.as) return; const p = cat.price({ cid: card.cid, lang: info.lang, v: ver || 'Normal' }); price.textContent = p == null ? '' : `About ${cat.money(p)}${slab ? ' ungraded' : ''}`; };
     const vers = l => { ver = l.includes(ver) ? ver : l[0]; vs.replaceChildren(...(l.length > 1 || l[0] !== 'Normal' ? l : []).map(v => btn(v, () => { ver = v; auto = false; vers(l); }, { on: v === ver }))); value(); };
-    if (card.as) price.textContent = 'This exact card is not in any list. This is the US card with the same picture.';
+    if (card.as) price.textContent = card.as === 'xx' || cat.auto ? 'The text is not English. No list has this exact card, so this is the US card with the same picture.' : 'This exact card is not in any list. This is the US card with the same picture.';
     if (mode !== 'out') cat.details(card.cid).then(d => { if (cur?.card === card && d) vers(d.v.length ? d.v : ['Normal']); });
     const others = near.filter(x => x.n === card.n).concat(near.filter(x => x.n !== card.n)).slice(0, 6), rest = [card, ...near];
     const act = mode === 'look' ? null : mode === 'out' ? el('div', { class: 'copies' }, have.length ? have.map(h => btn(`Take out: ${inv.where(h)}${h.v && h.v !== 'Normal' ? ` (${h.v})` : ''}`, () => pick ? (pick(h), count++, buzz(), c?.forget(), holdOff = lastCid || true, idle()) : takeOutSheet([h.id], () => { count++; buzz(); c?.forget(); holdOff = lastCid || true; idle(); }), { class: 'primary' })) : el('p', { class: 'hint' }, 'You have no copy of this one in your collection.')) : btn(pick ? 'Add to trade' : 'Add', () => put({ ...info, v: ver }), { class: 'primary add' });
     panel.replaceChildren(badge(slab), el('div', { class: 'row top' }, cardPic(info), el('div', { class: 'grow' }, el('b', { class: 'nm' }, card.n), el('small', {}, line(info)), price, have.length && mode !== 'out' ? el('small', { class: 'have' }, `You have ${have.length}: ${inv.where(have[0])}`) : mode === 'look' ? el('small', { class: 'have' }, "You don't have this one") : ''), mode !== 'out' && act), vs, mode === 'out' ? act : '',
-      others.length ? el('details', { class: 'others', open: twin }, el('summary', {}, twin ? 'This picture is on more than one card. Check the number:' : 'Not the right card?'), el('div', { class: 'strip' }, others.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { holdOff = lastCid || true; last = ''; show(o, rest.filter(x => x !== o), false); byHand = true; } }, cardPic(cat.info(o)), el('small', {}, `${o.sn} #${o.no}`))), btn('Type a name', byName))) : el('div', { class: 'others' }, btn('Not right? Type a name', byName, { class: 'flat' })));
+      others.length ? el('details', { class: 'others', open: twin }, el('summary', {}, twin ? 'This picture is on more than one card. Check the number:' : 'Not the right card?'), el('div', { class: 'strip' }, others.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { holdOff = lastCid || true; last = ''; show(o, rest.filter(x => x !== o), false); byHand = true; } }, cardPic(cat.info(o)), el('small', {}, tag(o)))), btn('Type a name', byName))) : el('div', { class: 'others' }, btn('Not right? Type a name', byName, { class: 'flat' })));
   }
   function seen(m, score, maybe) {
     if (working || teaching || document.querySelector('dialog.sheet[open]')) return;
@@ -87,7 +87,7 @@ export function scanner({ mode = 'add', bid, slot = null, pick, title, done, les
   const sync = () => { for (const x of d.querySelectorAll('.dest')) x.hidden = mode !== 'add' || !!pick; }; const mo = new MutationObserver(sync); mo.observe(modes, { childList: true });
   d.addEventListener('close', () => { mo.disconnect(); c?.stop(); d.dataset.gone = 1; d.remove(); done?.(count); });
   document.body.append(d); d.showModal(); fillWhere(); drawModes(); sync(); idle();
-  const begin = () => cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; x.labels(label); lamp.hidden = !x.canLight; say('Fit one card inside the frame'); if (lesson) { teach(lesson); lesson = null; } }).catch(e => {
+  const begin = () => cam.start(video, stage, guide, seen, k => { if (k === 'restarting') say('Starting the camera again…'); if (k === 'ok') say('Fit one card inside the frame'); if (k === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }).then(x => { if (d.dataset.gone) return x.stop(); c = x; x.labels(label); lamp.hidden = !x.canLight; say('Fit one card inside the frame'); if (!cur && !teaching && !lesson && !panel.querySelector('.strip')) idle(); if (lesson) { teach(lesson); lesson = null; } }).catch(e => {
     say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then open the scanner again.' : e.name === 'NotFoundError' ? 'No camera found on this device. You can still type a name.' : e.name === 'NotReadableError' ? 'Another app is using the camera. Close it, then open the scanner again.' : "The scanner couldn't start. Check your internet, then try again."); });
   begin(); return d;
 }

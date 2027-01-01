@@ -1,4 +1,11 @@
 # Log
+## December 31, 2026, real binder pages, languages on their own, promos
+- The first real photo of a full page read nothing right, and one card wrong: pages had only been tested as drawings held nearly flat. The page finder was rebuilt to handle tilt (`grid.js`, `pagereader.js`; `place.js` is gone). The same photo now reads 8 of 9 pockets with none wrong. The ninth is under glare.
+- Japanese and Chinese cards showed up as English, because the pictures are the same. The scanners now read the printed text and choose the language themselves. See [[Recognition]].
+- Pictures for 171 more promos and energies (MEP, SVP and others), such as the First Partner Chikorita and MEP 080 Fennekin. Without a picture the camera could not know them either.
+- A binder name is optional. Without one the cover has no label and lists call it "Binder 1". Pictures can be pasted onto a cover and made to fill it.
+- Found while testing: a weak match could claim an expected card was there when another one was. It now has to beat every other card first.
+
 ## December 31, 2026, Japanese and Chinese cards, PSA cases
 - Card language in the scanner, the page scanner and the search. 13,361 Japanese and 7,436 Traditional Chinese cards are listed, 4,006 and 2,146 of them with pictures. Otherwise the US card with the same picture is shown, and named as such.
 - The CoroCoro Shining Mew (May 2001) is in no free list, so it was added from a photo of the real card, as numbers only.

@@ -27,5 +27,7 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - Changing `features()` in `match.js` means rebuilding `app/data`. Whenever the projection is rebuilt, raise `v` in `build_index.py`: devices then relearn new sets. Cards people taught (`mine` in kv) keep the 528 numbers and survive a new projection, but not a change to `features()`. The same goes for `fp` on cards added by hand (ids starting `my-`, see `own.js`).
 - `app/data/ja.*` and `zh.*` use the same projection: run `tools/fetch_foreign.py` and `tools/build_foreign.py` after every `build_index.py`. `tools/promos.json` holds cards no list has, as numbers made by `features()`.
 - Foreign card ids start with the language (`ja~SV2a-006`). A US id with `lang` set means "closest US card".
+- `cat.auto` means the text on the card decides the language (`tongue.js`). Rows with the same picture are a `cat.family()`. `cat.lang` is then ''.
+- New pictures only: `build_index.py <folder> codes` keeps the projection, so `v` stays and the foreign lists need no rebuild.
 - `cat.rows` changes when the language does. Never keep row numbers around: compare `cat.gen`.
 - Changing `Code.gs.txt` means every owner must paste and redeploy it by hand, so avoid it.

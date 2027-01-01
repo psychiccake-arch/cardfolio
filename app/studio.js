@@ -30,21 +30,28 @@ export function studio(start, { pickCard, done }) {
     const d = sheet(it ? 'Change words' : 'Add words', t, f, el('footer', {}, btn(it ? 'Save' : 'Add', () => { const s = t.value.trim(); d.close(); if (!s) return; if (it) { keep(); it.s = s; it.f = f.value; show(); } else add({ t: 'x', s, f: f.value, c: color, o: '', z: 90 }); }, { class: 'primary' }))); t.focus();
   };
   const stickers = () => { const d = sheet('Stickers', el('div', { class: 'stick' }, Object.keys(STICKERS).map(n => { const c = el('canvas', { width: 120, height: 120 }), y = c.getContext('2d'); y.translate(60, 60); STICKERS[n](y); y.fillStyle = color; y.fill(); return el('button', { type: 'button', 'aria-label': n, onclick: () => { d.close(); add({ t: 'e', n, c: color, w: 150 }); } }, c); }))); };
-  const photoIn = async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f); add({ t: 'i', ph: await savePhoto(s.data), w: 320, r: s.r }); } catch (e) { toast(e.message); } };
+  const photoIn = async () => { const f = await askPhoto(); if (f) await place(f); };
+  // Something copied from a web page or another app.
+  const place = async f => { try { const s = await shrink(f); add({ t: 'i', ph: await savePhoto(s.data), w: 320, r: s.r }); } catch (e) { toast(e.message); } };
+  const pasteIn = async () => {
+    let l; try { l = await navigator.clipboard.read(); } catch { return toast('This browser did not allow pasting. Save the picture to your device, then tap Photo.'); }
+    for (const i of l) { const t = i.types.find(t => t.startsWith('image/')); if (t) return place(await i.getType(t)); } toast('No picture is copied. On a web page, hold a picture, tap Copy image, then come back.');
+  };
+  const cover = it => { keep(); it.w = Math.ceil(Math.max(CW, CH / it.r)) + 2; it.x = CW / 2; it.y = CH / 2; it.a = 0; items().unshift(...items().splice(sel, 1)); sel = 0; show(); ui(); };
   const cardIn = async () => { const c = await pickCard(); if (c) add({ t: 'i', cid: c.cid, img: c.img, w: 270, r: 88 / 63 }); };
   const background = () => {
     const body = el('div', {}), fill = () => body.replaceChildren(el('h3', {}, 'Pattern'), el('div', { class: 'pats' }, Object.keys(PATTERNS).map(n => el('button', { type: 'button', 'aria-pressed': String(b.pat === n), onclick: () => { keep(); b.pat = n; show(); fill(); } }, coverCanvas({ ...b, pat: n, cv: {} }, 90, { plain: true }), el('span', {}, n)))),
       el('h3', {}, 'Cover color'), swatches(COLORS, b.col, (c, more) => recolor(() => { b.col = c; if (!more) fill(); }, more), true), el('h3', {}, 'Pattern color'), swatches(COLORS, b.col2, (c, more) => recolor(() => { b.col2 = c; if (!more) fill(); }, more), true),
-      el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: !b.cv.noname, onchange: e => { keep(); b.cv.noname = !e.target.checked; show(); } }), 'Show the binder name label'));
+      el('label', { class: 'chk' }, el('input', { type: 'checkbox', checked: !b.cv.noname, disabled: !b.n, onchange: e => { keep(); b.cv.noname = !e.target.checked; show(); } }), b.n ? 'Show the binder name label' : 'Show the binder name label (give it a name first)'));
     fill(); sheet('Background', body);
   };
   function ui() {
     const T = (id, name, ic, f) => btn(name, () => { if (f) return f(); tool = id; sel = -1; marks(); ui(); }, { icon: ic, text: true, on: f ? null : tool === id });
-    rowEl.replaceChildren(T('move', 'Move', 'select'), T('draw', 'Draw', 'pen'), T('', 'Words', 'text', () => words()), T('', 'Stickers', 'sticker', stickers), T('', 'Card art', 'cards', cardIn), T('', 'Photo', 'photo', photoIn), T('', 'Background', 'paint', background));
+    rowEl.replaceChildren(T('move', 'Move', 'select'), T('draw', 'Draw', 'pen'), T('', 'Words', 'text', () => words()), T('', 'Stickers', 'sticker', stickers), T('', 'Card art', 'cards', cardIn), T('', 'Photo', 'photo', photoIn), T('', 'Paste', 'paste', pasteIn), T('', 'Background', 'paint', background));
     const it = S(), o = [];
     if (tool === 'draw') o.push(el('div', { class: 'seg' }, Object.entries(PENS).map(([k, n]) => btn(n, () => { pen = k; ui(); }, { on: pen === k }))), el('label', { class: 'size' }, 'Size', el('input', { type: 'range', min: 3, max: 70, value: width, oninput: e => width = +e.target.value })), pen !== 'rub' && swatches(COLORS, color, (c, more) => { color = c; if (!more) ui(); }, true));
     else if (it) {
-      o.push(el('div', { class: 'seg' }, it.t === 'x' && btn('Edit words', () => words(it)), it.t === 'x' && btn('Outline', () => { keep(); it.o = it.o ? '' : it.c === '#ffffff' ? '#15181f' : '#ffffff'; show(); ui(); }, { on: !!it.o }), btn('To front', () => { keep(); items().push(...items().splice(sel, 1)); sel = items().length - 1; show(); }), btn('To back', () => { keep(); items().unshift(...items().splice(sel, 1)); sel = 0; show(); }), btn('Copy', () => { const { x: px, y: py, ...r } = copy(it); add({ ...r, x: px + 40, y: py + 40 }); }), btn('Delete', () => { keep(); items().splice(sel, 1); sel = -1; show(); ui(); }, { class: 'danger' })));
+      o.push(el('div', { class: 'seg' }, it.t === 'x' && btn('Edit words', () => words(it)), it.t === 'i' && btn('Fill the cover', () => cover(it)), it.t === 'x' && btn('Outline', () => { keep(); it.o = it.o ? '' : it.c === '#ffffff' ? '#15181f' : '#ffffff'; show(); ui(); }, { on: !!it.o }), btn('To front', () => { keep(); items().push(...items().splice(sel, 1)); sel = items().length - 1; show(); }), btn('To back', () => { keep(); items().unshift(...items().splice(sel, 1)); sel = 0; show(); }), btn('Copy', () => { const { x: px, y: py, ...r } = copy(it); add({ ...r, x: px + 40, y: py + 40 }); }), btn('Delete', () => { keep(); items().splice(sel, 1); sel = -1; show(); ui(); }, { class: 'danger' })));
       if (it.t !== 'i') o.push(swatches(COLORS, it.c, (c, more) => recolor(() => { it.c = color = c; }, more), true));
     } else o.push(el('p', { class: 'hint' }, 'Tap something on the cover to move it. Drag its yellow dot to resize and turn it.'));
     opts.replaceChildren(...o.filter(Boolean)); U.disabled = !undo.length; R.disabled = !redo.length;
@@ -77,5 +84,6 @@ export function studio(start, { pickCard, done }) {
   const U = btn('Undo', () => step(undo, redo), { icon: 'undo', class: 'flat' }), R = btn('Redo', () => step(redo, undo), { icon: 'redo', class: 'flat' });
   const close = () => { d.close(); };
   const d = el('dialog', { class: 'studio' }, el('header', {}, btn('Cancel', () => { if (!undo.length) return close(); const q = sheet('Leave without saving?', el('p', {}, 'The changes to this cover will be lost.'), el('footer', {}, btn('Leave', () => { q.close(); close(); }, { class: 'danger' }), btn('Keep designing', () => q.close(), { class: 'primary' }))); }, { class: 'flat' }), el('div', { class: 'grow' }), U, R, btn('Done', () => { close(); done(b); }, { class: 'primary' })), el('div', { class: 'boardwrap' }, board), opts, rowEl);
-  d.addEventListener('cancel', e => e.preventDefault()); d.addEventListener('close', () => d.remove()); document.body.append(d); d.showModal(); ui(); show(); return d;
+  d.addEventListener('cancel', e => e.preventDefault()); d.addEventListener('close', () => { removeEventListener('paste', onPaste); d.remove(); });
+  const onPaste = e => { const f = [...e.clipboardData?.files || []].find(f => f.type.startsWith('image/')); if (f) { e.preventDefault(); place(f); } }; addEventListener('paste', onPaste); document.body.append(d); d.showModal(); ui(); show(); return d;
 }

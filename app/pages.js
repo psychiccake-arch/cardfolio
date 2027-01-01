@@ -5,13 +5,11 @@ import * as inv from './inv.js';
 import * as cat from './catalog.js';
 import * as cam from './camera.js';
 import { compare, looked } from './compare.js';
-import { straight, put, size, tilt, locate } from './place.js';
-import { cardPic, line, n, finder, withVersion, langPick } from './sheets.js';
-// Measured: the right card scores above .5 in 98 of 100 rough looks, a wrong one stays below .47.
-const HERE = .5, FOUND = .62, GUESS = .42, PLAIN = 2.2, CW = 120;
+import { cardPic, line, n, finder, withVersion, langPick, tag } from './sheets.js';
+const HERE = .5, SURE = .7, FOUND = .62, GUESS = .42, PLAIN = 2.2, CW = 100, PAD = 1.5, SHARP = 2.2;
 export function pageScanner(bid, { page = 0 } = {}) {
   const b = inv.binder(bid), [cols, rows] = b.grid, k = cols * rows, stacks = new Map(inv.stacks(bid)), fresh = !stacks.size, seen = new Map(), notes = new Map();
-  const W = Math.round(cols * CW * 67 / 63), H = Math.round(rows * CW * 93 / 63), pad = 1.12, FW = Math.round(W * pad), FH = Math.round(H * pad);
+  const W = Math.round(cols * CW * 67 / 63), H = Math.round(rows * CW * 93 / 63), FW = Math.round(W * PAD), FH = Math.round(H * PAD);
   let c = null, p = Math.min(page, b.pages - 1), busy = 0, turn = 0, last = null, rowsOf = null, stale = 0;
   const video = el('video', { muted: true, playsInline: true, autoplay: true }), guide = el('div', { class: 'guide sheetguide', style: `--cols:${cols};--rows:${rows}` }), tip = el('p', { class: 'tip', role: 'status' }, 'Starting the camera…'), stage = el('div', { class: 'cam pagecam' }, video, guide, tip), panel = el('div', { class: 'found' });
   const lamp = btn('Light', () => { lamp.classList.toggle('lit'); c.light(lamp.classList.contains('lit')).catch(() => {}); }, { icon: 'light', class: 'glass' }); lamp.hidden = true;
@@ -23,7 +21,9 @@ export function pageScanner(bid, { page = 0 } = {}) {
     if (q.say === 'there') return { st: 'there' }; if (q.say === 'gone') return { st: 'empty' };
     if (q.hits >= 2) return { st: 'there' };
     const l = [...q.found.values()].sort((a, z) => z.sum - a.sum), t = l[0];
-    if (t && t.sure >= 3 && t.sure > (l[1]?.sure || 0) * 2) { const near = l.slice(1).filter(x => x.card.n === t.card.n).map(x => x.card); return w && w[0].cid === t.card.cid ? { st: 'there' } : { st: 'other', card: t.card, near }; }
+    // The card in the language its text is in.
+    const say = c => { const f = c.row == null ? [] : cat.family(c.row); return q.votes?.is && f.length && !c.card.lang === !cat.rows[f[0]].lang ? cat.printed(f, q.votes.is.won) || c.card : c.card; };
+    if (t && t.sure >= 3 && t.sure > (l[1]?.sure || 0) * 2) { const c = say(t), kin = t.row == null || !cat.auto ? [] : cat.family(t.row).map(i => cat.rows[i]), near = [...new Set([...kin, ...l.map(x => x.card).filter(x => x.n === t.card.n)])].filter(x => x !== c); return w && (w[0].cid === t.card.cid || w[0].cid === c.cid) ? { st: 'there' } : { st: 'other', card: c, near, row: t.row, same: l.slice(1).some(x => x.card.n === t.card.n) }; }
     if (q.looks >= 5 && q.plain >= q.looks * .8 && !t?.sure) return { st: 'empty' };
     return { st: 'unread', busy: q.looks >= 5 && q.plain < q.looks * .5, maybe: l.filter(x => x.n >= 3).slice(0, 4).map(x => x.card) };
   }
@@ -32,7 +32,7 @@ export function pageScanner(bid, { page = 0 } = {}) {
   function drawPage() {
     const l = [...Array(k)].map((_, i) => judge(cell(i), want(i)));
     if (guide.children.length !== k) guide.replaceChildren(...l.map((_, i) => el('button', { type: 'button', onclick: () => { const q = cell(i), now = judge(q, want(i)); if (!want(i)) return; q.say = now.st === 'there' ? 'gone' : 'there'; drawPage(); } })));
-    l.forEach((q, i) => { const w = want(i), x = guide.children[i], st = q.st === 'other' ? w ? 'swap' : 'new' : q.st === 'empty' ? w ? 'miss' : 'none' : q.st, name = q.st === 'other' ? q.card.n : w ? w[0].n : '';
+    l.forEach((q, i) => { const w = want(i), x = guide.children[i], st = q.st === 'other' ? w ? 'swap' : 'new' : q.st === 'empty' ? w ? 'miss' : 'none' : q.st, name = q.st === 'other' ? q.card.n + (cat.foreign(q.card) ? `, ${cat.LANGS[q.card.lang || q.card.as]}` : '') : w ? w[0].n : '';
       if (x.dataset.st !== st || x.dataset.n !== name) { x.dataset.st = st; x.dataset.n = name; const t = { there: 'here', new: 'new', swap: 'different', miss: 'not here', none: 'empty', unread: 'reading' }[st]; x.setAttribute('aria-label', `Pocket ${i + 1}: ${name ? name + ', ' : ''}${t}`); x.replaceChildren(...(st === 'none' || st === 'unread' && !w ? [] : [el('span', {}, st === 'there' ? '✓' : st === 'miss' ? `No ${name}?` : st === 'unread' ? '' : name)])); } });
     const sure = l.filter(done).length, some = [...results().values()].filter(looked).length;
     say(stale > 3 ? `Turn to page ${p + 1}` : sure === k ? (p + 1 < b.pages ? 'Page read. Tap Next page, then turn it' : 'Page read. Tap Finish') : sure ? `Read ${sure} of ${k}. Tilt it if there is glare` : 'Fit the page to the grid');
@@ -41,46 +41,47 @@ export function pageScanner(bid, { page = 0 } = {}) {
   }
   // Two or more cards that belong in these same pockets on another page: probably the wrong page.
   function elsewhere(l) {
-    const v = new Map(); l.forEach((q, i) => { if (q.st === 'other') for (const [s, x] of stacks) if (s % k === i && x[0].cid === q.card.cid) { const g = Math.floor(s / k); v.set(g, (v.get(g) || 0) + 1); } });
+    const v = new Map(); l.forEach((q, i) => { if (q.st === 'other') for (const [s, x] of stacks) if (s % k === i && [q.card, ...q.near].some(c => c.cid === x[0].cid)) { const g = Math.floor(s / k); v.set(g, (v.get(g) || 0) + 1); } });
     const [t] = [...v].sort((a, z) => z[1] - a[1]); return t && t[1] >= 2 && t[1] > l.filter(q => q.st === 'there').length ? t[0] : null;
   }
   function go(to, same) {
     // Until the page really turns, the camera still shows the old one. Remember it, so it isn't read as the new one.
     last = same ? null : [...Array(k)].map((_, i) => { const q = judge(cell(i), want(i)); return q.st === 'other' ? q.card.cid : q.st === 'there' && want(i) ? want(i)[0].cid : ''; }); if (last && !last.some(Boolean)) last = null;
-    p = to; busy = 0; turn++; stale = 0; panel.dataset.key = ''; drawPage();
+    p = to; busy = 0; turn++; stale = 0; where(null); panel.dataset.key = ''; drawPage();
   }
-  const cells = [...Array(k)].map((_, i) => ({ i, nx: ((i % cols) - (cols - 1) / 2) * CW * 67 / 63, ny: (Math.floor(i / cols) - (rows - 1) / 2) * CW * 93 / 63 }));
-  // Where the page is. Until a card says so, try a few distances in turn.
-  let next = 0, place = null, lost = 0, guess = 0; const TRY = [1, .88, 1, .78];
-  // Only the chosen language counts for new cards, and there the real card beats its US lookalike.
-  const pickCard = (top, row, s) => { const c = cat.rows[row]; if (!c || c.lang && c.lang !== cat.lang) return null; return !c.lang && cat.lang && top.some(([r, v]) => cat.rows[r]?.lang === cat.lang && v > s - cam.SAME) ? null : cat.as(c); };
-  async function frame(img) {
+  // lostFor: pictures in a row without finding the page.
+  let next = 0, fits = 0, lostFor = 0; const rowOf = card => cat.auto ? rowsOf?.get(card.cid)?.[0] : null;
+  // Moves each box on screen to where its pocket really is.
+  const where = l => [...guide.children].forEach((x, i) => { if (!l) return void (x.style.transform = ''); const g = guide.getBoundingClientRect(), z = g.width * PAD / FW, [cols_, rows_] = [i % cols, Math.floor(i / cols)], X = (cols_ + .5) / cols * g.width, Y = (rows_ + .5) / rows * g.height; x.style.transform = `translate(${((l[i][0] - FW / 2) * z + g.width / 2 - X).toFixed(1)}px,${((l[i][1] - FH / 2) * z + g.height / 2 - Y).toFixed(1)}px)`; });
+  // The chosen language wins when a picture exists in several. A card that only exists in another one still counts.
+  const pickCard = (top, row, s) => { const c = cat.rows[row]; if (!c) return null; if (cat.auto) return cat.rows[cat.head(row)]; if (c.lang && c.lang !== cat.lang) return top.some(([r, v]) => { const o = cat.rows[r]; return o && (!o.lang || o.lang === cat.lang) && v > s - cam.SAME; }) ? null : c; return !c.lang && cat.lang && top.some(([r, v]) => cat.rows[r]?.lang === cat.lang && v > s - cam.SAME) ? null : cat.as(c); };
+  async function frame(img, F, grab) {
     if (busy && performance.now() - busy < 8000 || document.querySelector('dialog.sheet[open]') || !rowsOf) return; if (rowsOf.gen !== cat.gen) return tongues(); const id = busy = performance.now(), t = turn;
-    const known = !!place, f = place || straight(TRY[guess++ % TRY.length], FW / 2, FH / 2), plainOk = known || size(f) === 1, w = CW * size(f), a = tilt(f);
-    const open = cells.map(q => { const [cx, cy] = put(f, q); return { ...q, cx, cy, w, a, known }; }).map(q => ({ ...q, want: want(q.i) ? rowList(want(q.i)[0].cid) : [], now: judge(cell(q.i), want(q.i)) })), todo = open.filter(q => !done(q.now) || q.now.st === 'empty' && !cell(q.i).say);
-    // Searching every card is slower, so only a few pockets get that in each look.
-    const fits = todo.filter(q => !q.want.length || cell(q.i).looks >= 1), hot = fits.filter(q => !done(q.now)), pool = hot.length ? hot : fits, full = new Set([...Array(Math.min(3, pool.length))].map((_, j) => pool[(next + j) % pool.length].i)); next += 3;
-    const settled = open.some(q => q.now.st === 'there' && !cell(q.i).say), old = last && !settled ? open.filter(q => last[q.i] && last[q.i] !== want(q.i)?.[0].cid).map(q => ({ ...q, now: 0, want: rowList(last[q.i]) })).filter(q => q.want.length) : [];
-    if (!todo.length) { busy = 0; return; }
+    const open = [...Array(k)].map((_, i) => ({ i, want: want(i) ? rowList(want(i)[0].cid) : [], now: judge(cell(i), want(i)) })), left = open.filter(q => !done(q.now)), todo = left.length ? left : open.filter(q => q.now.st === 'empty' && !cell(q.i).say);
+    // Pockets whose picture exists in several languages: read the text, on a sharper picture of the same moment.
+    const mute = cat.auto ? open.filter(q => q.now.st === 'other' && q.now.row != null && cat.family(q.now.row).length && !cell(q.i).votes?.is && !cell(q.i).votes?.lost && (cell(q.i).votes?.looks || 0) < 8) : [], big = mute.length ? grab(SHARP) : null; if (!todo.length && !mute.length) { busy = 0; return; }
+    const settled = open.some(q => q.now.st === 'there' && !cell(q.i).say), old = last && !settled ? open.filter(q => last[q.i] && last[q.i] !== want(q.i)?.[0].cid).map(q => ({ i: q.i, want: rowList(last[q.i]) })).filter(q => q.want.length).slice(0, 4) : [];
     // A few finished pockets keep telling where the page is while the hand moves.
-    const anchors = open.filter(q => done(q.now) && q.now.st !== 'empty' && !cell(q.i).say).map(q => ({ ...q, want: q.now.st === 'other' ? rowList(q.now.card.cid) : q.want })).filter(q => q.want.length && !todo.some(t => t.i === q.i)).sort((x, y) => (x.i * 5 + next) % k - (y.i * 5 + next) % k).slice(0, 4), finished = new Set(anchors.map(q => q.i));
-    const r = await cam.pockets({ data: img.data, width: img.width, height: img.height }, [...todo, ...anchors].map(({ i, cx, cy, w, a, want, known }) => ({ i, cx, cy, w, a, want, known, full: full.has(i) })), old);
+    const known = open.filter(q => done(q.now) && q.now.st !== 'empty' && !cell(q.i).say).map(q => ({ i: q.i, want: q.now.st === 'other' ? rowList(q.now.card.cid) : q.want })).filter(q => q.want.length); next++;
+    const r = await cam.pockets({ data: img.data, width: img.width, height: img.height }, { turn: t, grid: { cols, rows, size: CW, F }, old, known: known.map((_, j) => known[(j + next) % known.length]), cells: todo.map((_, j) => todo[(j + next * 3) % todo.length]).map(q => ({ i: q.i, want: q.want, full: !q.want.length || cell(q.i).looks >= 1 || lostFor >= 2 })) });
+    if (big && r?.locked && !r.same && id === busy) { const l = mute.map((_, j) => mute[(j + next) % mute.length]).slice(0, 3), a = await cam.tongues(big, l.map(q => ({ id: q.i, row: q.now.row, m: r.mats[q.i].map((v, j) => j < 6 ? v * SHARP : v) }))); if (t === turn && a) for (const q of l) (cell(q.i).votes ||= new cam.Votes()).add(a.get(q.i)); }
     if (id !== busy) return; busy = 0; if (t !== turn || d.dataset.gone || !r) return;
     if (r.same) { stale++; return drawPage(); } stale = 0;
-    // A middle that far off would mean the grid sits one pocket over.
-    const pts = r.cells.map(x => { const o = x.here?.s >= HERE ? x.here : x.seen?.s >= FOUND ? x.seen : null; return o && { ...cells[x.i], ...o }; }).filter(Boolean), near = locate(pts, CW), spot = near && Math.abs(near.f[4] - FW / 2) < CW * .5 && Math.abs(near.f[5] - FH / 2) < CW * .7 ? near : null, sits = (x, o) => spot && spot.fits({ ...cells[x.i], ...o });
-    if (spot) { place = spot.f; lost = 0; } else if (++lost > 3) place = null;
+    // Nothing counts until the page is found. A page without any card the scanner knows can still look empty.
+    fits = r.fit >= .5 ? fits + 1 : 0; const sure = r.locked; lostFor = sure ? 0 : lostFor + 1; where(sure ? r.where : null);
     for (const x of r.cells) {
-      if (finished.has(x.i)) continue; const q = cell(x.i), s = x.here && sits(x, x.here) ? x.here.s : 0; if (s >= .7) q.hits += 2; else if (s >= HERE) q.hits++;
-      if (x.top) { if (plainOk) { q.looks++; if (x.detail < PLAIN) q.plain++; } const best = Math.max(0, ...x.top.slice(0, 6).filter(([r, s]) => pickCard(x.top, r, s)).map(t => t[1])); for (const [row, s] of x.top.slice(0, 6)) { const card = pickCard(x.top, row, s); if (!card || s < GUESS) continue; const f = q.found.get(card.cid) || { card, sum: 0, n: 0, sure: 0 }; f.sum += s; f.n++; if (s >= FOUND && s === best && sits(x, x.seen)) f.sure += s >= .78 ? 3 : s >= .7 ? 2 : 1; q.found.set(card.cid, f); } }
-      else if (x.here && plainOk) q.looks += .34, x.detail < PLAIN && (q.plain += .34);
+      const q = cell(x.i), plain = x.detail < PLAIN; if (!sure) { if (fits > 3 && plain) q.looks += .5, q.plain += .5; continue; }
+      if (x.here >= SURE) q.hits += 2; else if (x.here >= FOUND || x.here >= HERE && x.checked) q.hits++;
+      if (!x.top) { if (x.here != null) q.looks += .34, plain && (q.plain += .34); continue; }
+      q.looks++; if (plain) q.plain++; const l = x.top.slice(0, 6).map(([row, s]) => [pickCard(x.top, row, s), s]).filter(c => c[0]), best = l[0]?.[1];
+      for (const [card, s] of l) { if (s < GUESS) continue; const f = q.found.get(card.cid) || { card, row: rowOf(card), sum: 0, n: 0, sure: 0 }; f.sum += s; f.n++; if (s >= FOUND && s === best) f.sure += s >= .78 ? 3 : s >= .7 ? 2 : 1; q.found.set(card.cid, f); }
     }
-    if (r.cells.length && navigator.vibrate && open.some(q => !done(q.now)) && cells.every(q => done(judge(cell(q.i), want(q.i))))) navigator.vibrate(40);
+    if (navigator.vibrate && left.length && open.every(q => done(judge(cell(q.i), want(q.i))))) navigator.vibrate(40);
     drawPage();
   }
 
   // Loads the lists for the chosen language and for foreign cards already in this binder.
-  async function tongues() { rowsOf = null; await cat.use(cat.lang, [...stacks.values()].map(l => l[0].lang).filter(Boolean)); rowsOf = new Map(); cat.rows.forEach((r, i) => r && (rowsOf.has(r.cid) ? rowsOf.get(r.cid).push(i) : rowsOf.set(r.cid, [i]))); rowsOf.gen = cat.gen; }
+  async function tongues() { rowsOf = null; await cat.use(cat.choice(), cat.PACKS); rowsOf = new Map(); cat.rows.forEach((r, i) => r && (rowsOf.has(r.cid) ? rowsOf.get(r.cid).push(i) : rowsOf.set(r.cid, [i]))); rowsOf.gen = cat.gen; }
 
   // ---------- the list at the end ----------
   function review() {
@@ -94,13 +95,13 @@ export function pageScanner(bid, { page = 0 } = {}) {
     for (const m of R.moved) { const [j, e] = row(m.l[0], `Now in ${spot(m.s).toLowerCase()}. The app has it in ${spot(m.from).toLowerCase()}`, [['move', 'Move it'], ['', 'Leave it']], 'move'); jobs.push(Object.assign(j, { kind: 'move', l: m.l, s: m.s })); moved.push(e); }
     // Maybe the app already has this very card somewhere else. Then it moves, so it is never counted twice.
     const source = cid => { const f = x => x.cid === cid && !used.has(x.id), l = inv.loose().find(f), g = inv.gone().find(x => f(x) && x.out.why === 'Missing'), o = inv.alive().find(x => f(x) && x.b && x.b !== bid && inv.where(x) !== 'Loose cards'); const x = l || g || o; if (x) used.add(x.id); return x && { id: x.id, how: l ? 'From loose cards' : g ? 'Was missing' : `From ${inv.binder(x.b).n}`, auto: !!(l || g) }; };
-    const add = (s, card, near = [], maybe) => {
+    const add = (s, card, near = [], maybe, twin) => {
       const from = card && source(card.cid), opts = [...(from ? [['from', from.how]] : []), ['new', from ? 'New copy' : 'Add'], ['', 'Skip']];
-      const [j, e] = row(card && cat.info(card), `${spot(s)}${near.length ? '. Same picture on more than one card, so check the number' : ''}`, card ? opts : [['new', 'Add'], ['', 'Skip']], card ? from?.auto ? 'from' : 'new' : '', async j => { const x = await finder('Which card is it?'); if (x) { j.card = cat.info(x); j.from = null; opts.splice(0, opts.length, ['new', 'Add'], ['', 'Skip']); j.v = 'new'; j.redraw(); } });
-      Object.assign(j, { kind: 'add', s, from }); jobs.push(j); extra.push(e); const few = [...(card ? [card, ...near] : maybe)]; if (few.length > (card ? 1 : 0)) e.append(el('div', { class: 'strip' }, few.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { j.card = cat.info(o); if (o !== card) { j.from = null; opts.splice(0, opts.length, ['new', 'Add'], ['', 'Skip']); } j.v = j.from ? 'from' : 'new'; j.redraw(); } }, cardPic(cat.info(o)), el('small', {}, `${card ? '' : o.n + ', '}${o.sn} #${o.no}`)))));
+      const [j, e] = row(card && cat.info(card), `${spot(s)}${twin ? '. Same picture on more than one card, so check the number' : ''}`, card ? opts : [['new', 'Add'], ['', 'Skip']], card ? from?.auto ? 'from' : 'new' : '', async j => { const x = await finder('Which card is it?'); if (x) { j.card = cat.info(x); j.from = null; opts.splice(0, opts.length, ['new', 'Add'], ['', 'Skip']); j.v = 'new'; j.redraw(); } });
+      Object.assign(j, { kind: 'add', s, from }); jobs.push(j); extra.push(e); const few = [...(card ? [card, ...near] : maybe)]; if (few.length > (card ? 1 : 0)) e.append(el('div', { class: 'strip' }, few.map(o => el('button', { type: 'button', class: 'tile', onclick: () => { j.card = cat.info(o); if (o !== card) { j.from = null; opts.splice(0, opts.length, ['new', 'Add'], ['', 'Skip']); } j.v = j.from ? 'from' : 'new'; j.redraw(); } }, cardPic(cat.info(o)), el('small', {}, `${card ? '' : o.n + ', '}${tag(o)}`)))));
       else if (!card) e.append(el('p', { class: 'hint' }, 'Tap the empty picture to find it by name.'));
     };
-    for (const x of R.extra) add(x.s, x.card, x.near); for (const x of R.blank) add(x.s, null, [], x.maybe);
+    for (const x of R.extra) add(x.s, x.card, x.near, [], x.same); for (const x of R.blank) add(x.s, null, [], x.maybe);
     const part = (t, hint, l) => l.length ? [el('h3', {}, `${t} (${l.length})`), el('p', { class: 'hint' }, hint), ...l] : [], go = btn('', apply, { class: 'primary' }), count = f => jobs.filter(f).length;
     const total = () => { const a = count(j => j.kind === 'add' && j.v && j.card), o = jobs.filter(j => j.kind === 'miss' && j.v).reduce((s, j) => s + j.l.length, 0), m = count(j => j.kind === 'move' && j.v); go.textContent = [a && `Add ${a}`, o && `take out ${o}`, m && `move ${m}`].filter(Boolean).join(', ').replace(/^./, x => x.toUpperCase()) || 'Done'; };
     const same = !jobs.length, doubles = [...stacks].filter(([s, l]) => l.length > 1 && looked(results().get(Math.floor(s / k)))).length;
@@ -120,6 +121,6 @@ export function pageScanner(bid, { page = 0 } = {}) {
   d.addEventListener('cancel', e => { if (e.target === d && [...results().values()].some(looked)) { e.preventDefault(); d.querySelector('header button').click(); } });
   d.addEventListener('close', e => { if (e.target !== d) return; c?.stop(); d.dataset.gone = 1; d.remove(); });
   document.body.append(d); d.showModal(); drawPage(); say('Starting the camera…');
-  cam.start(video, stage, guide, () => {}, s => { if (s === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }, { w: FW, h: FH, zoom: pad, frame }).then(x => { if (d.dataset.gone) return x.stop(); c = x; tongues().catch(() => {}); lamp.hidden = !x.canLight; drawPage(); }).catch(e => say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then try again.' : e.name === 'NotFoundError' ? 'No camera found on this device.' : "The scanner couldn't start. Check your internet, then try again."));
+  cam.start(video, stage, guide, () => {}, s => { if (s === 'stopped') { say('The camera stopped. Tap here to start it again'); tip.onclick = () => { tip.onclick = null; c?.restart(); }; } }, { w: FW, h: FH, zoom: PAD, clear: true, frame }).then(x => { if (d.dataset.gone) return x.stop(); c = x; tongues().catch(() => {}); lamp.hidden = !x.canLight; drawPage(); }).catch(e => say(e.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for Cardfolio in your browser or phone settings, then try again.' : e.name === 'NotFoundError' ? 'No camera found on this device.' : "The scanner couldn't start. Check your internet, then try again."));
   return d;
 }

@@ -13,6 +13,10 @@
 
 **Matching happens on the phone.** No picture is sent anywhere, it is free, and it works offline. See [[Recognition]].
 
+**The card says its own language.** Asked for by the family: nobody should have to set it. Choosing a language by hand is still possible, for cards the text check can't settle.
+
+**A binder without a name still gets a number.** Lists, moves and history need something to call it, so it is saved as "Binder 1" with `auto: 1`, and its cover label is off.
+
 **The PSA number is a guess.** Asked for instead of a condition name. It comes from corner and edge wear on the back plus what the person says about the front. It never says 10 by itself, and always shows a range and what it cannot see.
 
 **The condition check looks at the back.** Every Pokémon back has the same dark blue border, so white nicks on corners and edges stand out. Scratches do not show well on video, so the app asks about them. It is optional and only an estimate: the cutoffs are my judgment and have not been compared with graded cards.
