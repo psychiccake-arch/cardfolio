@@ -38,3 +38,7 @@
 **Offline mode is a switch.** Phones work offline by themselves, but a weak signal is worse than none: everything waits.
 
 **The PSA grade is only believed when the word and the number on the label agree,** or when two looks in a row say the same. The text reader (Tesseract, Apache license) is in `app/ocr` and only downloads when a label is first seen.
+
+**A Pokédex holds no cards, it points at them.** A card is one record in one place, so the Pokédex place is a mark on the card (`dx`). Value and count stay right, and a traded card opens its place again by itself.
+
+**Pokédex pictures come from PokeAPI through wsrv.nl,** a free service that shrinks them from about 140 KB to 12. The app falls back to the full picture. They are not in the repo.

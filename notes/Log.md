@@ -1,4 +1,9 @@
 # Log
+## January 2, 2027, Pokédex
+- New kind of binder: a place for all 1,025 Pokémon, like Holodex has. "Add card" marks a Pokémon you already own, one tap adds them all, and there are regions, search and progress.
+- The card stays in its own binder. See [[Decisions]].
+- New cover pattern: Ball.
+
 ## December 31, 2026, Ancient Mew
 - It was listed without a picture, so the camera could not know it and it had no price. It now has both, updated daily, and the first Japanese print has its own price under Special print.
 - Its foil comes in two kinds, dark and rainbow, which look like different cards to the scanner. A US card can now have more than one look (`promos.json`, `lang: en`).

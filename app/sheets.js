@@ -62,17 +62,17 @@ export function cardSheet(id, { move, scan } = {}) {
   const own_ = !c.cid || cat.isOwn(c.cid), learn = own_ && btn(c.fp ? 'Teach the scanner again' : 'Teach the scanner this card', async () => { d.close(); (await import('./scan.js')).scanner({ mode: 'look', lesson: inv.cards.get(id) }); }, { icon: 'scan', text: true });
   const check = !own_ && !c.lang && btn('Estimate the PSA grade', () => { d.close(); grader(c, async (v, est) => { await inv.edit(id, { q: v, est }); toast(`${c.n}: about PSA ${est}`); cardSheet(id, { move }); }); }, { icon: 'scan', text: true });
   const out = c.st === 'out';
-  const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : inv.where(c)),
+  const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : [inv.where(c), ...inv.shelfList().filter(b => b.dex && c.dx?.[b.id]?.length).map(b => b.n)].join(' · ')),
     !out && el('div', { class: 'form2' }, !own_ && el('label', {}, 'Language', tongue), !own_ && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), check, learn, el('label', {}, 'Professional grade', byS, gS), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
     el('footer', {}, btn('Delete', () => { d.close(); deleteSheet([id]); }, { class: 'danger' }), out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
       (!cat.imgOf(c) || c.lang && !cat.isJp(c.cid)) && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),
-      btn('Add another', async () => { const { id: i, at, u, st, s, b, from, note: nn, q: qq, gr, est, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
+      btn('Add another', async () => { const { id: i, at, u, st, s, b, dx, from, note: nn, q: qq, gr, est, val: vv, out: oo, ...r } = c; const [m] = await inv.add([r], c.b, null); toast(`Added another ${c.n} to ${inv.where(m)}`); }),
       move && btn('Move', () => { d.close(); move(id); }), btn('Take out', () => { d.close(); takeOutSheet([id]); }, { class: 'primary' })])); return d;
 }
 
 // Finds a card by name, set or number. Resolves with a catalogue card, or null.
-export const finder = (title = 'Find a card', { hand } = {}) => new Promise(ok => {
-  let got = null; const res = el('div', { class: 'grid pick' }), input = el('input', { type: 'text', placeholder: 'Try "charizard 151" or "pikachu 58/102"', 'aria-label': 'Search cards', autocomplete: 'off', enterKeyHint: 'search' });
+export const finder = (title = 'Find a card', { hand, start = '' } = {}) => new Promise(ok => {
+  let got = null; const res = el('div', { class: 'grid pick' }), input = el('input', { type: 'text', value: start, placeholder: 'Try "charizard 151" or "pikachu 58/102"', 'aria-label': 'Search cards', autocomplete: 'off', enterKeyHint: 'search' });
   const go = () => { const l = cat.search(input.value, 60, cat.lang); res.replaceChildren(...l.map(c => el('button', { type: 'button', class: 'tile', onclick: () => { got = c; d.close(); } }, cardPic(cat.info(c)), el('b', {}, c.n), el('small', {}, c.as ? `US card: ${c.sn} #${c.no}` : tag(c))))); if (!l.length && input.value.trim()) res.append(el('p', { class: 'hint' }, 'No card matches that. Try fewer words.')); };
   let t; input.oninput = () => { clearTimeout(t); t = setTimeout(go, 180); };
   const d = sheet(title, el('div', { class: 'row lang' }, el('span', {}, 'Card language'), langPick(go)), input, hand && btn("It isn't in the list, add it by hand", () => { d.close(); handSheet(hand); }, { class: 'flat' }), res); d.classList.add('tall'); d.addEventListener('close', () => ok(got)); input.focus();

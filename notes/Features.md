@@ -14,6 +14,7 @@
 - As many as you like: 1, 4, 9, 12 or 16 pockets, any page color
 - Cover studio: pen, marker, neon, glitter and eraser, words in 5 fonts, 16 stickers, photos and card art, 12 patterns
 - "Complete a set" binders with a place for every card in the set, faint until you own it
+- Pokédex: a place for every Pokémon, filled with cards you already have. They stay in their own binder
 - Hold a card to lift it, then tap a pocket to move or swap
 - Total value under each binder and at the top when it is open
 - Doubles share one pocket with a number on it. Tap to see every copy, each with its own version, condition and value

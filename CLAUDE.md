@@ -21,6 +21,7 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - A physical card is one record. Taking it out sets `st: 'out'` and keeps its binder `b` and pocket `s`. `d: 1` is for undoing an add and for Delete (`erase()`), never for a card that really left.
 - Pockets never shift. Only making a binder smaller, or the owner choosing to gather or spread doubles, may move cards they did not touch.
 - A pocket can hold several copies of one card. `pockets()` is what is saved, `stacks()` is what is shown. `order` on a binder only changes `stacks()`: never write shown positions back to `s`.
+- A Pokédex is a binder with `dex: 1` and no pockets. Cards carry `dx: { binder id: [numbers] }`. Use `binderList()` for places a card can go and `shelfList()` for everything on the shelf. New copies of a card must not copy `dx`. New generation: `tools/dex_names.py`, and the region in `dex.js`.
 - Use `seater()` to pick pockets for cards going into a binder.
 - Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
 - Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.

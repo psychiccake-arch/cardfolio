@@ -31,7 +31,19 @@ const event = (kind, ids, more = {}) => [events, { id: uid(), kind, ids, at: Dat
 export const alive = () => [...cards.values()].filter(c => !c.d && c.st === 'in');
 export const gone = () => [...cards.values()].filter(c => !c.d && c.st === 'out').sort((a, b) => b.out.at - a.out.at);
 export const owned = cid => alive().filter(c => c.cid === cid);
-export const binderList = () => [...binders.values()].filter(b => !b.d).sort((a, b) => a.o - b.o);
+// The shelf also holds Pokédexes (dex: 1). Those have no pockets, so nothing can be put or moved into them.
+export const shelfList = () => [...binders.values()].filter(b => !b.d).sort((a, b) => a.o - b.o);
+export const binderList = () => shelfList().filter(b => !b.dex);
+// Pokédex number -> the card chosen for it. Two devices can choose different cards: the latest choice shows.
+export const dexCards = bid => once('d' + bid, () => { const m = new Map(); for (const c of alive().sort((a, b) => a.u - b.u || (a.id < b.id ? -1 : 1))) for (const i of c.dx?.[bid] || []) m.set(i, c); return m; });
+// Chooses cards: [[number, card id or null], ...]. Returns how to undo it.
+export async function setDex(bid, picks) {
+  const ch = new Map(), was = new Map(), at = id => ch.get(id) || cards.get(id), set = (c, l) => { if (!was.has(c.id)) was.set(c.id, c.dx?.[bid] || []); ch.set(c.id, { ...c, dx: { ...c.dx, [bid]: l } }); }, holds = new Map();
+  for (const c of cards.values()) for (const i of c.dx?.[bid] || []) holds.set(i, [...(holds.get(i) || []), c.id]);
+  for (const [i, id] of picks) { for (const o of holds.get(i) || []) if (o !== id) set(at(o), at(o).dx[bid].filter(x => x !== i)); if (id && !at(id).dx?.[bid]?.includes(i)) set(at(id), [...(at(id).dx?.[bid] || []), i]); }
+  const save = l => l.length && commit(l.map(c => [cards, c])); await save([...ch.values()]);
+  return () => save([...was].map(([id, l]) => { const c = cards.get(id); return { ...c, dx: { ...c.dx, [bid]: l } }; }));
+}
 export const binder = id => { const b = binders.get(id); return b && !b.d ? b : null; };
 export const history = () => [...events.values()].filter(e => !e.d).sort((a, b) => b.at - a.at);
 
