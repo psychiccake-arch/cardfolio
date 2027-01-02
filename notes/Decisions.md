@@ -42,3 +42,5 @@
 **A Pokédex holds no cards, it points at them.** A card is one record in one place, so the Pokédex place is a mark on the card (`dx`). Value and count stay right, and a traded card opens its place again by itself.
 
 **Pokédex pictures come from PokeAPI through wsrv.nl,** a free service that shrinks them from about 140 KB to 12. The app falls back to the full picture. They are not in the repo.
+
+**The weekly change is about the cards you have now.** Adding or trading a card is not a gain or a loss. Own values and asking prices are left out.

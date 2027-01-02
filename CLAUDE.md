@@ -21,7 +21,7 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - A physical card is one record. Taking it out sets `st: 'out'` and keeps its binder `b` and pocket `s`. `d: 1` is for undoing an add and for Delete (`erase()`), never for a card that really left.
 - Pockets never shift. Only making a binder smaller, or the owner choosing to gather or spread doubles, may move cards they did not touch.
 - A pocket can hold several copies of one card. `pockets()` is what is saved, `stacks()` is what is shown. `order` on a binder only changes `stacks()`: never write shown positions back to `s`.
-- A Pokédex is a binder with `dex: 1` and no pockets. Cards carry `dx: { binder id: [numbers] }`. Use `binderList()` for places a card can go and `shelfList()` for everything on the shelf. New copies of a card must not copy `dx`. New generation: `tools/dex_names.py`, and the region in `dex.js`.
+- A Pokédex is a binder with `dex: 1` and no pockets. Cards carry `dx: { binder id: [numbers] }`. Use `binderList()` for places a card can go and `shelfList()` for everything on the shelf. `from` on it limits which binders count: read cards with `dexPool()` and `dexCards()`, not `dx` itself. New copies of a card must not copy `dx`. New generation: `tools/dex_names.py`, and the region in `dex.js`.
 - Use `seater()` to pick pockets for cards going into a binder.
 - Two devices can fill one pocket while apart. `layout()` seats the earliest and `loose()` shows the other.
 - Covers save patterns, stickers and fonts by name on a 600 x 840 board. Never rename, remove or visibly change a released one.
@@ -31,6 +31,7 @@ Never commit card pictures, a connection code, a script key or a web app URL: th
 - `cat.auto` means the text on the card decides the language (`tongue.js`). Rows with the same picture are a `cat.family()`. `cat.lang` is then ''.
 - Japanese pictures marked `x/...` come from `tools/fetch_ja_more.py`. Names: run `prices.py <out> <work>/tcg` before `build_foreign.py`, which reads the names it writes, and check the "disagree" line it prints.
 - Prices on foreign cards come only from the daily list. Negative means asking price. A special print is saved as the version `v`, by the name in the list.
+- The `prices` branch also holds `days/`, the last 7 lists, made by `tools/week.py`. It is the only copy: never force-push that branch by hand.
 - Use `net.on()`, never `navigator.onLine`, so offline mode holds.
 - New pictures only: `build_index.py <folder> codes` keeps the projection, so `v` stays and the foreign lists need no rebuild.
 - `cat.rows` changes when the language does. Never keep row numbers around: compare `cat.gen`.

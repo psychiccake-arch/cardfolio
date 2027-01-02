@@ -14,7 +14,7 @@
 - As many as you like: 1, 4, 9, 12 or 16 pockets, any page color
 - Cover studio: pen, marker, neon, glitter and eraser, words in 5 fonts, 16 stickers, photos and card art, 12 patterns
 - "Complete a set" binders with a place for every card in the set, faint until you own it
-- Pokédex: a place for every Pokémon, filled with cards you already have. They stay in their own binder
+- Pokédex: a place for every Pokémon, filled with cards you already have. They stay in their own binder. Make several, each with its own binders to take cards from
 - Hold a card to lift it, then tap a pocket to move or swap
 - Total value under each binder and at the top when it is open
 - Doubles share one pocket with a number on it. Tap to see every copy, each with its own version, condition and value
@@ -32,6 +32,7 @@
 **The rest**
 - Condition: pick it, or show the back of the card and get an estimated PSA number. Professional grades (PSA, BGS, CGC and others) can be saved too
 - Prices from TCGplayer for US and Japanese cards, updated every day, or your own value
+- How much your cards went up or down in the last 7 days
 - Special prints with their own price: championship decks, store stamps, prize packs, Shadowless
 - Offline mode for card shows: scanning, prices, adding and trading without internet
 - Sync through each person's own Google Drive

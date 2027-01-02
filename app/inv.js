@@ -34,8 +34,11 @@ export const owned = cid => alive().filter(c => c.cid === cid);
 // The shelf also holds Pokédexes (dex: 1). Those have no pockets, so nothing can be put or moved into them.
 export const shelfList = () => [...binders.values()].filter(b => !b.d).sort((a, b) => a.o - b.o);
 export const binderList = () => shelfList().filter(b => !b.dex);
+// The binders a Pokédex takes cards from (from: ids, '' for loose cards). None, or none that still exist, means all cards.
+export const dexFrom = bid => (binder(bid)?.from || []).filter(i => !i || binder(i));
+export const dexPool = bid => once('o' + bid, () => { const f = dexFrom(bid); return f.length ? f.flatMap(i => i ? inBinder(i) : loose()) : alive(); });
 // Pokédex number -> the card chosen for it. Two devices can choose different cards: the latest choice shows.
-export const dexCards = bid => once('d' + bid, () => { const m = new Map(); for (const c of alive().sort((a, b) => a.u - b.u || (a.id < b.id ? -1 : 1))) for (const i of c.dx?.[bid] || []) m.set(i, c); return m; });
+export const dexCards = bid => once('d' + bid, () => { const m = new Map(); for (const c of [...dexPool(bid)].sort((a, b) => a.u - b.u || (a.id < b.id ? -1 : 1))) for (const i of c.dx?.[bid] || []) m.set(i, c); return m; });
 // Chooses cards: [[number, card id or null], ...]. Returns how to undo it.
 export async function setDex(bid, picks) {
   const ch = new Map(), was = new Map(), at = id => ch.get(id) || cards.get(id), set = (c, l) => { if (!was.has(c.id)) was.set(c.id, c.dx?.[bid] || []); ch.set(c.id, { ...c, dx: { ...c.dx, [bid]: l } }); }, holds = new Map();

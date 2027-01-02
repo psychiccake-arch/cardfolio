@@ -140,7 +140,7 @@ const BOOK = 'https://raw.githubusercontent.com/psychiccake-arch/cardfolio/price
 export const bookDate = () => book?.at || 0;
 export async function prices(force) {
   if (!book) { const b = await db.kvGet('book'); if (b) { book = b; db.bus.dispatchEvent(new Event('prices')); } }
-  if (!net.on() || !force && (Date.now() - bookDate() < 26 * 36e5 || Date.now() - asked < 36e5)) return !!book; asked = Date.now();
+  if (!net.on() || !force && (book?.w && Date.now() - bookDate() < 26 * 36e5 || Date.now() - asked < 36e5)) return !!book; asked = Date.now();
   try { const r = await fetch(BOOK, { signal: AbortSignal.timeout(60000) }); if (!r.ok) return !!book; const b = await r.json(); if (!b.p || !b.at) return !!book; book = b; await db.kvSet('book', b); db.bus.dispatchEvent(new Event('prices')); } catch { /* keep the old one */ } return !!book;
 }
 const look = (part, cid) => { if (!book || !cid) return; for (let i = cid.lastIndexOf('-'); i > 0; i = cid.lastIndexOf('-', i - 1)) { const s = part[cid.slice(0, i)]; if (s) return s[decodeURIComponent(cid.slice(i + 1))] || s[cid.slice(i + 1)]; } };
@@ -153,6 +153,18 @@ function found(c) {
   if (c.lang && !isJp(c.cid) && !RUNES.has(c.cid)) return null; // US prices say nothing about a foreign card
   const x = look(book?.x, c.cid)?.[c.v]; if (x) return x;
   const a = listed(c.cid); if (!a) return null; const i = VERSIONS.indexOf(c.v || 'Normal'), any = a.filter(Boolean); return a[i] || (any.length === 1 ? any[0] : null);
+}
+// How much a card went up or down since the list of a week ago. Only real prices are compared, not asking prices.
+function moved(c) {
+  const now = c.val == null && book?.w ? found(c) : null; if (!(now > 0)) return 0;
+  const x = look(book.x, c.cid)?.[c.v], a = listed(c.cid), was = x ? look(book.w.x, c.cid)?.[c.v] : look(book.w.p, c.cid)?.[a.indexOf(now, a[VERSIONS.indexOf(c.v || 'Normal')] ? VERSIONS.indexOf(c.v || 'Normal') : 0)];
+  return was > 0 ? now - was : 0;
+}
+// { by, text } for some cards, or null when there is nothing to compare with yet.
+export function trend(cs) {
+  if (!book?.w || !cs.some(c => c.val == null && found(c) > 0)) return null;
+  const by = Math.round(cs.reduce((s, c) => s + moved(c), 0) * 100) / 100, days = Math.max(1, Math.round((book.at - book.w.at) / 864e5)), when = days === 1 ? 'in the last day' : `in the last ${days} days`;
+  return { by, text: by ? `${by > 0 ? 'Up' : 'Down'} ${money(Math.abs(by))} ${when}` : `No change ${when}` };
 }
 // True when the price is only what sellers ask.
 export const asking = c => c.val == null && found(c) < 0;

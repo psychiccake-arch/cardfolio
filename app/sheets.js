@@ -4,6 +4,8 @@ import * as inv from './inv.js';
 import * as cat from './catalog.js';
 import { askPhoto, shrink } from './studio.js';
 import { grader } from './grader.js';
+// How much these cards went up or down lately.
+export const trend = cs => { const t = cat.trend(cs); return el('small', { class: 'trend' + (t?.by > 0 ? ' up' : t?.by < 0 ? ' down' : '') }, t?.text || ''); };
 export const day = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 export const n = (k, one, many = one + 's') => `${k.toLocaleString()} ${k === 1 ? one : many}`;
 export const WHY = ['Traded', 'Sold', 'Gave away', 'Lost', 'Missing', 'Removed'];
@@ -43,9 +45,9 @@ export function takeOutSheet(ids, then) {
 }
 
 export function cardSheet(id, { move, scan } = {}) {
-  let c = inv.cards.get(id); if (!c) return; const pic = cardPic(c, true), price = el('b', { class: 'price' }), facts = el('p', { class: 'hint' });
+  let c = inv.cards.get(id); if (!c) return; const pic = cardPic(c, true), price = el('b', { class: 'price' }), went = el('div'), facts = el('p', { class: 'hint' });
   pic.classList.add('big'); pic.onpointermove = e => { const r = pic.getBoundingClientRect(); pic.style.setProperty('--mx', (e.clientX - r.left) / r.width); pic.style.setProperty('--my', (e.clientY - r.top) / r.height); };
-  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}${c.gr && c.val == null ? ' ungraded' : ''}${cat.asking(c) ? ', asking price' : ''}`; facts.textContent = [c.gr && `${c.gr.by} ${c.gr.g}${c.gr.cert ? `, certificate ${c.gr.cert}` : ''}`, !c.gr && c.est && `Estimated PSA ${c.est}`, cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
+  const val = () => { const p = cat.price(c); price.textContent = p == null ? '' : `About ${cat.money(p)}${c.gr && c.val == null ? ' ungraded' : ''}${cat.asking(c) ? ', asking price' : ''}`; went.replaceChildren(trend([c])); facts.textContent = [c.gr && `${c.gr.by} ${c.gr.g}${c.gr.cert ? `, certificate ${c.gr.cert}` : ''}`, !c.gr && c.est && `Estimated PSA ${c.est}`, cat.rarity(c.cid), 'Added ' + day(c.at), c.from?.who && 'From ' + c.from.who].filter(Boolean).join(' · '); }; val();
   const v = el('select', { 'aria-label': 'Version', onchange: async e => { await inv.edit(id, { v: e.target.value }); c = inv.cards.get(id); val(); } }), vers = l => v.replaceChildren(...[...new Set([...l, ...cat.specials(c.cid).map(x => x[0]), c.v].filter(Boolean))].map(x => el('option', { selected: x === c.v }, x))); vers(cat.VERSIONS);
   if (c.cid) cat.details(c.cid).then(d => { if (d) { if (d.v.length) vers(d.v); val(); } });
   const q = el('select', { 'aria-label': 'Condition', onchange: e => inv.edit(id, { q: e.target.value }) }, COND.map(x => el('option', { value: x, selected: x === (c.q || '') }, x || 'Not set')));
@@ -62,7 +64,7 @@ export function cardSheet(id, { move, scan } = {}) {
   const own_ = !c.cid || cat.isOwn(c.cid), learn = own_ && btn(c.fp ? 'Teach the scanner again' : 'Teach the scanner this card', async () => { d.close(); (await import('./scan.js')).scanner({ mode: 'look', lesson: inv.cards.get(id) }); }, { icon: 'scan', text: true });
   const check = !own_ && !c.lang && btn('Estimate the PSA grade', () => { d.close(); grader(c, async (v, est) => { await inv.edit(id, { q: v, est }); toast(`${c.n}: about PSA ${est}`); cardSheet(id, { move }); }); }, { icon: 'scan', text: true });
   const out = c.st === 'out';
-  const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : [inv.where(c), ...inv.shelfList().filter(b => b.dex && c.dx?.[b.id]?.length).map(b => b.n)].join(' · ')),
+  const d = sheet(c.n, el('div', { class: 'cardview' }, pic, el('div', { class: 'facts' }, el('p', {}, el('b', {}, line(c))), price, went, facts, el('p', {}, out ? `${c.out.why}${c.out.who ? ' to ' + c.out.who : ''} on ${day(c.out.at)}` : [inv.where(c), ...inv.shelfList().filter(b => b.dex && [...inv.dexCards(b.id).values()].some(x => x.id === id)).map(b => b.n)].join(' · ')),
     !out && el('div', { class: 'form2' }, !own_ && el('label', {}, 'Language', tongue), !own_ && el('label', {}, 'Version', v), el('label', {}, 'Condition', q), check, learn, el('label', {}, 'Professional grade', byS, gS), el('label', {}, 'Your own value', own), el('label', {}, 'Note', note)))),
     el('footer', {}, btn('Delete', () => { d.close(); deleteSheet([id]); }, { class: 'danger' }), out ? btn('Put it back', async () => { d.close(); await inv.putBack([id]); toast(`Back in ${inv.where(inv.cards.get(id))}`); }, { class: 'primary' }) : [
       (!cat.imgOf(c) || c.lang && !cat.isJp(c.cid)) && btn(c.ph ? 'Change photo' : 'Add a photo', async () => { const f = await askPhoto(); if (!f) return; try { const s = await shrink(f, 700); await inv.edit(id, { ph: await inv.savePhoto(s.data) }); d.close(); cardSheet(id, { move }); } catch (e) { toast(e.message); } }),

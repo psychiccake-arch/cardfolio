@@ -1,4 +1,13 @@
 # Log
+## January 2, 2027, several Pokédexes
+- Each Pokédex can take its cards from chosen binders, for example one for illustrated cards and one for regular ones. Without a choice it takes all cards.
+- Cards from other binders are hidden, not forgotten: choosing the binder again brings them back.
+
+## January 2, 2027, up or down this week
+- Totals and single cards show how much the prices changed in the last 7 days: first screen, inside cover, Pokédex and card.
+- The daily job keeps one price list for each of the last 7 days (`tools/week.py`, folder `days` on the `prices` branch). It starts from December 31, so the first full week is January 7.
+- TCGCSV used to have an archive of old prices. It is closed and its owner asks for no workarounds, so we keep our own.
+
 ## January 2, 2027, Pokédex
 - New kind of binder: a place for all 1,025 Pokémon, like Holodex has. "Add card" marks a Pokémon you already own, one tap adds them all, and there are regions, search and progress.
 - The card stays in its own binder. See [[Decisions]].
